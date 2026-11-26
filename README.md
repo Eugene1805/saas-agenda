@@ -11,9 +11,9 @@ src/
   Saas.Agenda.Infrastructure/  # Adaptadores salientes: EF Core + Migraciones PostgreSQL multitenant (GiST antiempalme + horarios) y resolución CNPG por clínica
   Saas.Agenda.Api/             # Adaptadores entrantes: Minimal APIs HTTP (:8080), manejo 503 de BD por tenant, JWT Bearer, ProblemDetails y OpenAPI/Scalar
 tests/
-  Saas.Agenda.UnitTests/       # Pruebas unitarias xUnit de dominio, horarios GMT-6, políticas anti-huérfanas, casos de uso, métricas CU-16 y resolución CNPG (60 pruebas)
-  Saas.Agenda.IntegrationTests/# Pruebas multi-PostgreSQL 17 con Testcontainers / BDs reales, GiST aislado por clínica y KPI plataforma
-  postman/                     # Colección (26 requests secuenciales) y plantilla de entorno para Postman / Newman (`Vital.Agenda.postman_collection.json`)
+  Saas.Agenda.UnitTests/       # Pruebas unitarias xUnit de dominio, horarios GMT-6, políticas anti-huérfanas, casos de uso, métricas CU-16, resolución CNPG y RS256 (63 pruebas)
+  Saas.Agenda.IntegrationTests/# Pruebas multi-PostgreSQL 17 con Testcontainers / BDs reales, GiST aislado por clínica, KPI plataforma y contrato IDENTITY-SEC-01
+  postman/                     # Colección (26 requests secuenciales), generador RS256 local y plantilla para Postman / Newman (`Vital.Agenda.postman_collection.json`)
 ```
 
 Regla de dependencias: `Api -> Application -> Domain` y `Infrastructure -> Application -> Domain`. El núcleo (`Domain` + `Application`) no depende de frameworks HTTP, Entity Framework ni PostgreSQL.
@@ -30,7 +30,7 @@ Cada clínica tiene su propia instancia PostgreSQL 17 (`vital_agenda_<clinic>`) 
 ```powershell
 cd saas-agenda
 Copy-Item .env.example .env
-# Define contraseñas locales y JWT_SIGNING_KEY (misma clave que saas-identity) en .env
+# Define contraseñas locales y JWT_PUBLIC_KEY_PEM (clave publica RSA de saas-identity) en .env
 docker compose up -d --build
 ```
 
@@ -43,7 +43,7 @@ docker compose up -d --build
   - **Clínica Valle (`vital-agenda-valle-db`):** `127.0.0.1:5441` (`vital_agenda_valle`)
   - **Clínica Aurora (`vital-agenda-aurora-db`):** `127.0.0.1:5442` (`vital_agenda_aurora`)
 - Variables clave en `.env` / Docker:
-  - `Jwt__Issuer=saas-identity`, `Jwt__Audience=vital-saas`, `JWT_SIGNING_KEY`: alineados con `saas-identity` para validar tokens JWT reales sin llamada en cada request.
+  - `Jwt__Issuer=saas-identity`, `Jwt__Audience=vital-saas`, `JWT_PUBLIC_KEY_PEM` (o `JWT_PUBLIC_KEY_PEM_PATH`): valida únicamente tokens **RS256** (`IDENTITY-SEC-01`) emitidos por `saas-identity`, rechazando `HS256`, `alg: none` y cualquier configuración de clave privada.
   - `PLATFORM_MODE`, `DIRECTORY_MODE`, `ACCESS_CONTROL_MODE`: en `Local` para Incremento 1 y 2 (preparados para `Grpc` en Incremento 3).
 
 ## Endpoints implementados (Incremento 2: 14 rutas OpenAPI)
@@ -80,11 +80,11 @@ dotnet test tests/Saas.Agenda.IntegrationTests/Saas.Agenda.IntegrationTests.cspr
 ### 3. Pruebas Postman con Newman contra el stack levantado
 
 ```powershell
+node tests/postman/mint-rs256-tokens.mjs --private-key ..\jwt-private.pem --base-url http://agenda-api:8080 --out tests/postman/.tmp-agenda-env.json
 docker run --rm --network saas-agenda_default `
   -v "${PWD}/tests/postman:/etc/newman:ro" `
   postman/newman:alpine run /etc/newman/Vital.Agenda.postman_collection.json `
-  --env-var "baseUrl=http://agenda-api:8080" `
-  --env-var "jwtSigningKey=TU_CLAVE_JWT_DE_ENV"
+  -e /etc/newman/.tmp-agenda-env.json
 ```
 
 ## CI y publicación de imagen en GHCR

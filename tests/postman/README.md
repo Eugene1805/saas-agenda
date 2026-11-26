@@ -2,22 +2,28 @@
 
 ## Importar en Postman Desktop / VS Code
 
-1. Levanta el servicio y PostgreSQL desde `saas-agenda/`:
+1. Levanta el servicio y PostgreSQL desde `saas-agenda/` (configurando `JWT_PUBLIC_KEY_PEM` en `.env` con la clave pública RSA exportada de `saas-identity`):
 
 ```powershell
 docker compose up -d --build
 ```
 
-2. Importa `Vital.Agenda.postman_collection.json` y el entorno `Vital.Agenda.local.postman_environment.json`.
-3. Ejecuta el **Collection Runner** completo (27 requests secuenciales). El script pre-request genera automáticamente los tokens JWT HS256 firmados con la misma clave dev que `saas-identity`.
+2. Genera un entorno temporal con tokens RS256 firmados con tu clave privada de prueba local:
 
-## Ejecutar con Newman en Docker (sin instalar Node/Newman global)
+```powershell
+node tests/postman/mint-rs256-tokens.mjs `
+  --private-key ..\jwt-private.pem `
+  --base-url http://127.0.0.1:8083 `
+  --out tests/postman/.tmp-agenda-env.json
+```
+
+3. Importa `Vital.Agenda.postman_collection.json` y el archivo `.tmp-agenda-env.json` generado (nunca comitear archivos con tokens activos).
+
+## Ejecutar con Newman en Docker (sin instalar Newman global)
 
 ```powershell
 docker run --rm --network saas-agenda_default `
-  -v "${PWD}:/etc/newman" `
+  -v "${PWD}/tests/postman:/etc/newman:ro" `
   postman/newman:alpine run /etc/newman/Vital.Agenda.postman_collection.json `
-  --env-var "baseUrl=http://agenda-api:8080"
+  -e /etc/newman/.tmp-agenda-env.json
 ```
-
-Si ejecutas el comando desde `saas-agenda/` en lugar de `tests/postman/`, monta `${PWD}/tests/postman:/etc/newman`.

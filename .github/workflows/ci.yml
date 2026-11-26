@@ -96,12 +96,18 @@ jobs:
             fi
             docker rm -f saas-agenda-ci "${DB_NAMES[@]}" >/dev/null 2>&1 || true
             docker network rm saas-agenda-ci-net >/dev/null 2>&1 || true
+            if [ -n "${CI_KEY_DIR:-}" ] && [ -d "${CI_KEY_DIR}" ]; then
+              rm -rf "${CI_KEY_DIR}" || true
+            fi
           }
           trap cleanup EXIT
 
           NORTE_PASS=$(openssl rand -hex 16)
           VALLE_PASS=$(openssl rand -hex 16)
-          CI_JWT_KEY=$(openssl rand -hex 32)
+          CI_KEY_DIR=$(mktemp -d)
+          openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 -out "${CI_KEY_DIR}/jwt-private.pem" >/dev/null 2>&1
+          openssl pkey -in "${CI_KEY_DIR}/jwt-private.pem" -pubout -out "${CI_KEY_DIR}/jwt-public.pem" >/dev/null 2>&1
+          CI_JWT_PUBLIC_PEM=$(cat "${CI_KEY_DIR}/jwt-public.pem")
 
           docker network create saas-agenda-ci-net
 
@@ -157,7 +163,7 @@ jobs:
             -e TenantDatabases__Connections__10000000-0000-0000-0000-000000000002="Host=saas-agenda-ci-valle-db;Port=5432;Database=vital_agenda_valle;Username=vital_agenda_valle;Password=${VALLE_PASS}" \
             -e Jwt__Issuer=saas-identity \
             -e Jwt__Audience=vital-saas \
-            -e Jwt__SigningKey="${CI_JWT_KEY}" \
+            -e Jwt__PublicKeyPem="${CI_JWT_PUBLIC_PEM}" \
             -e Ports__Http=8080 \
             -e Platform__Mode=Local \
             -e AccessControl__Mode=Local \
@@ -191,13 +197,18 @@ jobs:
           echo ""
           curl -fsS http://127.0.0.1:8080/openapi/v1.json >/dev/null
 
+          node "${GITHUB_WORKSPACE}/tests/postman/mint-rs256-tokens.mjs" \
+            --private-key "${CI_KEY_DIR}/jwt-private.pem" \
+            --base-url "http://saas-agenda-ci:8080" \
+            --out "${CI_KEY_DIR}/newman-env.json"
+
           docker run --rm \
             --network saas-agenda-ci-net \
             -v "${GITHUB_WORKSPACE}/tests/postman:/etc/newman:ro" \
+            -v "${CI_KEY_DIR}/newman-env.json:/etc/newman-env.json:ro" \
             postman/newman:alpine \
             run /etc/newman/Vital.Agenda.postman_collection.json \
-            --env-var "baseUrl=http://saas-agenda-ci:8080" \
-            --env-var "jwtSigningKey=${CI_JWT_KEY}"
+            -e /etc/newman-env.json
 
           VALLE_APPOINTMENTS=$(docker exec -e "PGPASSWORD=${VALLE_PASS}" saas-agenda-ci-valle-db psql -h 127.0.0.1 -p 5432 -U vital_agenda_valle -d vital_agenda_valle -tAc "SELECT COUNT(*) FROM agenda.appointments;")
           echo "VALLE_APPOINTMENTS=${VALLE_APPOINTMENTS}"

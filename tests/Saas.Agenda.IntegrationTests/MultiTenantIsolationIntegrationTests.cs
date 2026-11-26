@@ -179,11 +179,82 @@ public sealed class MultiTenantIsolationIntegrationTests(MultiPostgresFixture fi
         Assert.Equal("TENANT_DATABASE_NOT_CONFIGURED", json.RootElement.GetProperty("code").GetString());
     }
 
-    private static string SignJwt(Guid accountId, Guid? tenantId, string role, string fullName, string email)
+    [Fact]
+    public async Task JwtRs256Validation_EnforcesIdentitySec01Contract()
     {
-        var key = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(MultiPostgresFixture.JwtSigningKey));
-        var creds = new SigningCredentials(key, SecurityAlgorithms.HmacSha256);
-        var now = DateTime.UtcNow;
+        await using var factory = fixture.CreateFactory();
+        var client = factory.CreateDefaultClient();
+        var validToken = SignJwt(
+            MultiPostgresFixture.AdminAId,
+            MultiPostgresFixture.ClinicAId,
+            "ADMIN_CLINICA",
+            "Admin Alfa",
+            "admin@alfa.demo");
+
+        // 1. HS256 (alg confusion con clave pública) rechazado con 401.
+        var algConfusion = SignHs256(MultiPostgresFixture.AdminAId, MultiPostgresFixture.ClinicAId, "ADMIN_CLINICA", MultiPostgresFixture.JwtPublicKeyPem);
+        Assert.Equal(HttpStatusCode.Unauthorized, await GetStatusAsync(client, "/v1/appointments", algConfusion));
+
+        // 2. alg: none rechazado con 401.
+        var parts = validToken.Split('.');
+        var noneHeader = Base64UrlEncoder.Encode("""{"alg":"none","typ":"JWT"}""");
+        Assert.Equal(HttpStatusCode.Unauthorized, await GetStatusAsync(client, "/v1/appointments", $"{noneHeader}.{parts[1]}."));
+
+        // 3. Otra clave RSA-2048 rechazada con 401.
+        using var otherRsa = System.Security.Cryptography.RSA.Create(2048);
+        var otherKeyToken = SignJwt(
+            MultiPostgresFixture.AdminAId,
+            MultiPostgresFixture.ClinicAId,
+            "ADMIN_CLINICA",
+            "Admin Alfa",
+            "admin@alfa.demo",
+            customPrivatePem: otherRsa.ExportPkcs8PrivateKeyPem());
+        Assert.Equal(HttpStatusCode.Unauthorized, await GetStatusAsync(client, "/v1/appointments", otherKeyToken));
+
+        // 4. Token RS256 expirado rechazado con 401.
+        var expiredToken = SignJwt(
+            MultiPostgresFixture.AdminAId,
+            MultiPostgresFixture.ClinicAId,
+            "ADMIN_CLINICA",
+            "Admin Alfa",
+            "admin@alfa.demo",
+            issuedAtUtc: DateTime.UtcNow.AddMinutes(-20));
+        Assert.Equal(HttpStatusCode.Unauthorized, await GetStatusAsync(client, "/v1/appointments", expiredToken));
+
+        // 5. SUPER_ADMIN con tenant_id rechazado con 401.
+        var superWithTenant = SignJwt(
+            MultiPostgresFixture.SuperAdminId,
+            MultiPostgresFixture.ClinicAId,
+            "SUPER_ADMIN",
+            "Operador SaaS",
+            "super@vital.demo");
+        Assert.Equal(HttpStatusCode.Unauthorized, await GetStatusAsync(client, "/v1/metrics/platform/activity", superWithTenant));
+
+        // 6. Rol clínico sin tenant_id rechazado con 401.
+        var clinicWithoutTenant = SignJwt(
+            MultiPostgresFixture.AdminAId,
+            null,
+            "ADMIN_CLINICA",
+            "Admin Alfa",
+            "admin@alfa.demo");
+        Assert.Equal(HttpStatusCode.Unauthorized, await GetStatusAsync(client, "/v1/appointments", clinicWithoutTenant));
+    }
+
+    private static string SignJwt(
+        Guid accountId,
+        Guid? tenantId,
+        string role,
+        string fullName,
+        string email,
+        string? customPrivatePem = null,
+        DateTime? issuedAtUtc = null)
+    {
+        using var rsa = System.Security.Cryptography.RSA.Create();
+        rsa.ImportFromPem(customPrivatePem ?? MultiPostgresFixture.JwtPrivateKeyPem);
+        var creds = new SigningCredentials(
+            new RsaSecurityKey(rsa.ExportParameters(true)),
+            SecurityAlgorithms.RsaSha256);
+        var now = issuedAtUtc ?? DateTime.UtcNow;
         var claims = new List<Claim>
         {
             new("sub", accountId.ToString()),
@@ -205,6 +276,33 @@ public sealed class MultiTenantIsolationIntegrationTests(MultiPostgresFixture fi
             signingCredentials: creds);
 
         return new JwtSecurityTokenHandler().WriteToken(token);
+    }
+
+    private static string SignHs256(Guid accountId, Guid? tenantId, string role, string secret)
+    {
+        var creds = new SigningCredentials(new SymmetricSecurityKey(Encoding.UTF8.GetBytes(secret)), SecurityAlgorithms.HmacSha256);
+        var now = DateTime.UtcNow;
+        var claims = new List<Claim> { new("sub", accountId.ToString()), new("role", role) };
+        if (tenantId is Guid tid)
+        {
+            claims.Add(new Claim("tenant_id", tid.ToString()));
+        }
+
+        return new JwtSecurityTokenHandler().WriteToken(new JwtSecurityToken(
+            issuer: "saas-identity",
+            audience: "vital-saas",
+            claims: claims,
+            notBefore: now.AddSeconds(-5),
+            expires: now.AddMinutes(15),
+            signingCredentials: creds));
+    }
+
+    private static async Task<HttpStatusCode> GetStatusAsync(HttpClient client, string url, string bearerToken)
+    {
+        using var req = new HttpRequestMessage(HttpMethod.Get, url);
+        req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", bearerToken);
+        var resp = await client.SendAsync(req);
+        return resp.StatusCode;
     }
 
     private static async Task SendAsync(
