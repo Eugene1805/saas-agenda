@@ -39,6 +39,17 @@ internal static class ClaimsPrincipalExtensions
             tenantId = parsedTenantId;
         }
 
+        // IDENTITY-SEC-01 §4.2: SUPER_ADMIN no debe incluir tenant_id; cuentas clínicas lo exigen.
+        if (role == OrgRole.SUPER_ADMIN && tenantId is not null)
+        {
+            return false;
+        }
+
+        if (role != OrgRole.SUPER_ADMIN && tenantId is null)
+        {
+            return false;
+        }
+
         var fullName = user.FindFirstValue("full_name")
             ?? user.FindFirstValue(ClaimTypes.Name)
             ?? "Usuario";

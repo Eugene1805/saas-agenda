@@ -1,8 +1,6 @@
 using System.IdentityModel.Tokens.Jwt;
-using System.Text;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Server.Kestrel.Core;
-using Microsoft.IdentityModel.Tokens;
 using Saas.Agenda.Api.Endpoints;
 using Saas.Agenda.Api.OpenApi;
 using Saas.Agenda.Infrastructure;
@@ -19,32 +17,18 @@ builder.WebHost.ConfigureKestrel(options =>
 
 builder.Services.AddAgendaInfrastructure(builder.Configuration);
 
-var jwtOptions = builder.Configuration.GetSection(JwtOptions.SectionName).Get<JwtOptions>() ?? new JwtOptions();
-if (string.IsNullOrWhiteSpace(jwtOptions.SigningKey) ||
-    Encoding.UTF8.GetByteCount(jwtOptions.SigningKey) < 32)
-{
-    throw new InvalidOperationException("Configura Jwt:SigningKey con al menos 32 bytes antes de iniciar saas-agenda.");
-}
-
 JwtSecurityTokenHandler.DefaultMapInboundClaims = false;
 
 builder.Services
     .AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
-    .AddJwtBearer(options =>
+    .AddJwtBearer();
+
+builder.Services
+    .AddOptions<JwtBearerOptions>(JwtBearerDefaults.AuthenticationScheme)
+    .Configure<JwtPublicKeyMaterial>((options, publicKeyMaterial) =>
     {
         options.MapInboundClaims = false;
-        options.TokenValidationParameters = new TokenValidationParameters
-        {
-            ValidateIssuer = true,
-            ValidIssuer = jwtOptions.Issuer,
-            ValidateAudience = true,
-            ValidAudience = jwtOptions.Audience,
-            ValidateIssuerSigningKey = true,
-            IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(jwtOptions.SigningKey)),
-            ValidateLifetime = true,
-            ClockSkew = TimeSpan.FromSeconds(30),
-            RoleClaimType = "role",
-        };
+        options.TokenValidationParameters = publicKeyMaterial.CreateTokenValidationParameters();
     });
 
 builder.Services.AddAuthorization();

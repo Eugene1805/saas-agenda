@@ -69,7 +69,8 @@ services:
       TenantDatabases__Connections__10000000-0000-0000-0000-000000000003: Host=agenda-aurora-db;Port=5432;Database=${POSTGRES_AURORA_DB:-vital_agenda_aurora};Username=${POSTGRES_AURORA_USER:-vital_agenda_aurora};Password=${POSTGRES_AURORA_PASSWORD:?Set POSTGRES_AURORA_PASSWORD in .env}
       Jwt__Issuer: saas-identity
       Jwt__Audience: vital-saas
-      Jwt__SigningKey: ${JWT_SIGNING_KEY:?Set JWT_SIGNING_KEY in .env}
+      Jwt__PublicKeyPem: ${JWT_PUBLIC_KEY_PEM:?Set JWT_PUBLIC_KEY_PEM in .env}
+      Jwt__PublicKeyPemPath: ${JWT_PUBLIC_KEY_PEM_PATH:-}
       Ports__Http: 8080
       Platform__Mode: ${PLATFORM_MODE:-Local}
       AccessControl__Mode: ${ACCESS_CONTROL_MODE:-Local}
