@@ -12,6 +12,7 @@ COPY tests/Saas.Agenda.IntegrationTests/Saas.Agenda.IntegrationTests.csproj test
 RUN dotnet restore Saas.Agenda.slnx
 
 COPY src/ src/
+COPY protos/ protos/
 COPY tests/ tests/
 
 RUN dotnet build Saas.Agenda.slnx -c Release --no-restore
