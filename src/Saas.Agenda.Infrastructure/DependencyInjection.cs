@@ -89,6 +89,7 @@ public static class DependencyInjection
 
         services.AddScoped<ListAppointmentsUseCase>();
         services.AddScoped<GetAppointmentByIdUseCase>();
+        services.AddScoped<GetAppointmentReferenceUseCase>();
         services.AddScoped<CreateAppointmentUseCase>();
         services.AddScoped<RescheduleAppointmentUseCase>();
         services.AddScoped<TransitionAppointmentStatusUseCase>();
