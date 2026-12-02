@@ -63,6 +63,19 @@ docker compose up -d --build
 - `GET /v1/metrics/clinic/activity` (KPI `AGENDA_ACTIVITY` de `CU-16` para `ADMIN_CLINICA`)
 - `GET /v1/metrics/platform/activity` (KPI global `APPOINTMENT_ACTIVITY` de `CU-16` para `SUPER_ADMIN` sin PII)
 
+## Proveedor gRPC interno (`AgendaReferenceService`)
+
+Para la integración con `saas-clinical` (`CLINICAL-07`), Agenda expone un proveedor interno de solo lectura sobre **gRPC HTTP/2 + TLS obligatorio** en un listener independiente del puerto HTTP público:
+
+- **Contrato canónico:** [`protos/agenda_reference/v1/agenda_reference.proto`](protos/agenda_reference/v1/agenda_reference.proto) (`vital.agenda_reference.v1.AgendaReferenceService/GetAppointmentReference`).
+- **Alcance de datos:** devuelve únicamente `tenant_id`, `appointment_id`, `patient_id`, `specialist_id` y `status` (los 6 estados del dominio mapeados explícitamente, incluidos `CANCELADA` y `NO_ASISTIO`), sin motivos, nombres, notas ni historial.
+- **Configuración (`InternalGrpc`):**
+  - `InternalGrpc:Enabled` (`false` por defecto).
+  - `InternalGrpc:Port` (`8094` por defecto, distinto del puerto HTTP).
+  - `InternalGrpc:ServerCertificatePath` y `InternalGrpc:ServerPrivateKeyPath` (certificado de servidor PEM y clave privada externos).
+  - `InternalGrpc:Consumers:Clinical:ServiceKeyFilePath` (ruta a archivo con credencial aleatoria mínima de 32 bytes UTF-8 para el encabezado `x-internal-service-key`, validada en tiempo constante antes de consultar PostgreSQL).
+- **Limitaciones:** Clinical aún no consume este contrato en esta intervención y el consumidor de `ClinicalAccessService` sigue pendiente fuera de este alcance.
+
 ## Pruebas automatizadas
 
 ### 1. Pruebas unitarias xUnit dentro de contenedor .NET 10

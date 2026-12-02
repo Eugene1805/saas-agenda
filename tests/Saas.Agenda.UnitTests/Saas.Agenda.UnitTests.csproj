@@ -14,6 +14,7 @@
   </ItemGroup>
 
   <ItemGroup>
+    <ProjectReference Include="..\..\src\Saas.Agenda.Api\Saas.Agenda.Api.csproj" />
     <ProjectReference Include="..\..\src\Saas.Agenda.Domain\Saas.Agenda.Domain.csproj" />
     <ProjectReference Include="..\..\src\Saas.Agenda.Application\Saas.Agenda.Application.csproj" />
     <ProjectReference Include="..\..\src\Saas.Agenda.Infrastructure\Saas.Agenda.Infrastructure.csproj" />

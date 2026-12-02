@@ -2,6 +2,7 @@ using System.IdentityModel.Tokens.Jwt;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Server.Kestrel.Core;
 using Saas.Agenda.Api.Endpoints;
+using Saas.Agenda.Api.Grpc;
 using Saas.Agenda.Api.OpenApi;
 using Saas.Agenda.Infrastructure;
 using Saas.Agenda.Infrastructure.Persistence;
@@ -10,10 +11,30 @@ using Saas.Agenda.Infrastructure.Security;
 var builder = WebApplication.CreateBuilder(args);
 
 var httpPort = builder.Configuration.GetValue("Ports:Http", 8080);
+var internalGrpcOptions = InternalGrpcOptions.FromConfiguration(builder.Configuration);
+var grpcMaterial = internalGrpcOptions.ValidateAndLoadMaterial(httpPort, TimeProvider.System);
+
 builder.WebHost.ConfigureKestrel(options =>
 {
     options.ListenAnyIP(httpPort, listen => listen.Protocols = HttpProtocols.Http1);
+
+    if (grpcMaterial is not null)
+    {
+        options.Listen(grpcMaterial.BindAddress, grpcMaterial.Port, listen =>
+        {
+            listen.Protocols = HttpProtocols.Http2;
+            listen.UseHttps(grpcMaterial.ServerCertificate);
+        });
+    }
 });
+
+if (grpcMaterial is not null)
+{
+    builder.Services.AddSingleton(internalGrpcOptions);
+    builder.Services.AddSingleton(grpcMaterial);
+    builder.Services.AddSingleton(new InternalGrpcConsumerAuthenticator(grpcMaterial.ConsumerFingerprints));
+    builder.Services.AddGrpc();
+}
 
 builder.Services.AddAgendaInfrastructure(builder.Configuration);
 
@@ -50,7 +71,21 @@ builder.Services.AddCors(options =>
 
 builder.Services.AddAgendaOpenApi();
 
-var app = builder.Build();
+WebApplication app;
+try
+{
+    app = builder.Build();
+}
+catch
+{
+    grpcMaterial?.Dispose();
+    throw;
+}
+
+if (grpcMaterial is not null)
+{
+    app.Lifetime.ApplicationStopped.Register(grpcMaterial.Dispose);
+}
 
 await InitializeDatabaseWithRetryAsync(app.Services, app.Environment.IsProduction(), app.Logger);
 
@@ -64,6 +99,17 @@ app.MapHealthEndpoints();
 app.MapAppointmentEndpoints();
 app.MapScheduleEndpoints();
 app.MapMetricsEndpoints();
+
+if (grpcMaterial is not null)
+{
+    app.MapGrpcService<AgendaReferenceGrpcService>()
+        .AllowAnonymous()
+        .RequireHost($"*:{grpcMaterial.Port}");
+
+    app.Logger.LogInformation(
+        "Saas.Agenda.Api internal TLS gRPC provider enabled (Port={GrpcPort}, TlsEnabled=true).",
+        grpcMaterial.Port);
+}
 
 app.Run();
 
