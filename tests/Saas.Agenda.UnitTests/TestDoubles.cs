@@ -193,6 +193,47 @@ internal sealed class InMemoryAppointmentRepository : IAppointmentRepository
         return Task.FromResult(counts);
     }
 
+    public List<Guid> ConfiguredTenantIds { get; } = [];
+    public List<Guid> UnavailableTenantIds { get; } = [];
+
+    public Task<PlatformAppointmentStatusCountsResult> CountPlatformByTenantAndStatusAsync(
+        DateTimeOffset? fromUtc,
+        DateTimeOffset? toExclusiveUtc,
+        CancellationToken cancellationToken = default)
+    {
+        var tenantIds = ConfiguredTenantIds.Count > 0
+            ? ConfiguredTenantIds.Distinct().OrderBy(id => id).ToList()
+            : Items.Select(a => a.TenantId).Distinct().OrderBy(id => id).ToList();
+
+        var covered = new List<TenantAppointmentStatusCounts>();
+        var unavailable = new List<Guid>();
+
+        foreach (var tid in tenantIds)
+        {
+            if (UnavailableTenantIds.Contains(tid))
+            {
+                unavailable.Add(tid);
+                continue;
+            }
+
+            IEnumerable<Appointment> query = Items.Where(a => a.TenantId == tid);
+            if (fromUtc is DateTimeOffset f)
+            {
+                query = query.Where(a => a.ScheduledStartUtc >= f);
+            }
+
+            if (toExclusiveUtc is DateTimeOffset t)
+            {
+                query = query.Where(a => a.ScheduledStartUtc < t);
+            }
+
+            var counts = query.GroupBy(a => a.Status).ToDictionary(g => g.Key, g => g.Count());
+            covered.Add(new TenantAppointmentStatusCounts(tid, counts));
+        }
+
+        return Task.FromResult(new PlatformAppointmentStatusCountsResult(covered, unavailable));
+    }
+
     public Task<RepositoryWriteOutcome> AddAsync(
         Appointment appointment,
         AppointmentHistoryEntry initialHistory,

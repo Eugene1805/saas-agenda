@@ -558,6 +558,8 @@ public sealed class AgendaReferenceUnitTests
             throw new NotSupportedException();
         public Task<IReadOnlyDictionary<DomainAppointmentStatus, int>> CountByStatusAsync(Guid? tenantId, DateTimeOffset? fromUtc, DateTimeOffset? toExclusiveUtc, CancellationToken cancellationToken = default) =>
             throw new NotSupportedException();
+        public Task<PlatformAppointmentStatusCountsResult> CountPlatformByTenantAndStatusAsync(DateTimeOffset? fromUtc, DateTimeOffset? toExclusiveUtc, CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException();
         public Task<RepositoryWriteOutcome> AddAsync(Appointment appointment, AppointmentHistoryEntry initialHistory, CancellationToken cancellationToken = default) =>
             throw new NotSupportedException();
         public Task<RepositoryWriteOutcome> UpdateWithHistoryAsync(Appointment appointment, AppointmentHistoryEntry historyEntry, CancellationToken cancellationToken = default) =>

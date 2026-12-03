@@ -68,11 +68,14 @@ internal static class MetricsEndpoints
                     : ProblemDetailsMapper.ToProblem(result.Error, httpContext);
             })
             .WithName("GetPlatformAgendaMetrics")
-            .WithSummary("Consultar KPI global APPOINTMENT_ACTIVITY para SuperAdmin sin PII (CU-16)")
-            .WithDescription("Agrega actividad de citas en todas las clínicas para el panel BI de plataforma sin exponer pacientes ni notas.")
-            .Produces<KpiEnvelopeDto>(StatusCodes.Status200OK)
+            .WithSummary("Consultar KPI global APPOINTMENT_ACTIVITY para SuperAdmin con desglose por clínica y cobertura (CU-16)")
+            .WithDescription(
+                "Agrega actividad de citas en todas las clínicas configuradas por ScheduledStartUtc en GMT-6 (límites semiabiertos [from, to+1d)), " +
+                "incluyendo desglose por tenant (byTenant) y cobertura explícita (coverage), sin exponer pacientes ni notas.")
+            .Produces<PlatformKpiEnvelopeDto>(StatusCodes.Status200OK)
             .Produces<ProblemDetails>(StatusCodes.Status400BadRequest)
             .Produces(StatusCodes.Status401Unauthorized)
-            .Produces<ProblemDetails>(StatusCodes.Status403Forbidden);
+            .Produces<ProblemDetails>(StatusCodes.Status403Forbidden)
+            .Produces<ProblemDetails>(StatusCodes.Status503ServiceUnavailable);
     }
 }
