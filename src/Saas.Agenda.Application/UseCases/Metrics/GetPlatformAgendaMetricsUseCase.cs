@@ -8,7 +8,7 @@ public sealed class GetPlatformAgendaMetricsUseCase(
     IAppointmentRepository appointmentRepository,
     IClockPort clock)
 {
-    public async Task<Result<KpiEnvelopeDto>> ExecuteAsync(
+    public async Task<Result<PlatformKpiEnvelopeDto>> ExecuteAsync(
         AgendaActorContext actor,
         string? fromDateGmt6 = null,
         string? toDateGmt6 = null,
@@ -16,7 +16,7 @@ public sealed class GetPlatformAgendaMetricsUseCase(
     {
         if (actor.Role != OrgRole.SUPER_ADMIN)
         {
-            return Result.Failure<KpiEnvelopeDto>(new DomainError(
+            return Result.Failure<PlatformKpiEnvelopeDto>(new DomainError(
                 "FORBIDDEN_METRICS_ROLE",
                 "Solo SuperAdmin puede consultar la actividad agregada de citas en plataforma (CU-16).",
                 403));
@@ -25,18 +25,17 @@ public sealed class GetPlatformAgendaMetricsUseCase(
         var dateFilter = AgendaUseCaseGuards.ParseDateRangeFilter(fromDateGmt6, toDateGmt6);
         if (dateFilter.IsFailure)
         {
-            return Result.Failure<KpiEnvelopeDto>(dateFilter.Error);
+            return Result.Failure<PlatformKpiEnvelopeDto>(dateFilter.Error);
         }
 
-        var counts = await appointmentRepository.CountByStatusAsync(
-            tenantId: null,
+        var snapshot = await appointmentRepository.CountPlatformByTenantAndStatusAsync(
             dateFilter.Value.FromUtc,
             dateFilter.Value.ToExclusiveUtc,
             cancellationToken);
 
-        return Result.Success(MetricsBuilder.BuildEnvelope(
+        return Result.Success(MetricsBuilder.BuildPlatformEnvelope(
             "APPOINTMENT_ACTIVITY",
-            counts,
+            snapshot,
             clock.UtcNow,
             dateFilter.Value.NormalizedFromDateGmt6,
             dateFilter.Value.NormalizedToDateGmt6));

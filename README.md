@@ -23,7 +23,7 @@ Regla de dependencias: `Api -> Application -> Domain` y `Infrastructure -> Appli
 Cada clínica tiene su propia instancia PostgreSQL 17 (`vital_agenda_<clinic>`) con esquema privado `agenda` (incluyendo `btree_gist` y exclusión antiempalme aislada por instancia) sin credenciales embebidas en el repositorio:
 
 - **Kubernetes / CloudNativePG:** `TenantConnectionResolver` resuelve secretos montados en `TenantDatabases:SecretsDirectory` (`<tenantId>/uri`, `<tenantId>/{host,port,dbname,username,password,sslmode}` o `<tenantId>.connection`).
-- **Docker Compose / Pruebas:** se configura `TenantDatabases__Connections__<tenantId>`. La métrica global `GET /v1/metrics/platform/activity` (`SUPER_ADMIN`) agrega conteos iterando únicamente los tenants configurados y fallando cerrado con `503` si una BD requerida es inaccesible.
+- **Docker Compose / Pruebas:** se configura `TenantDatabases__Connections__<tenantId>`. La métrica global `GET /v1/metrics/platform/activity` (`SUPER_ADMIN`) agrega conteos iterando los tenants configurados y devuelve HTTP `200` con `status = "UNAVAILABLE"`, `data = null` y `coverage` explícita si alguna BD configurada no está disponible o si no existen bases configuradas.
 
 ## Arranque rápido con Docker
 

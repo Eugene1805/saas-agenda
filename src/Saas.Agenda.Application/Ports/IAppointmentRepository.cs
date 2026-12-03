@@ -18,6 +18,14 @@ public sealed record AppointmentQueryFilter(
     DateTimeOffset? ToExclusiveUtc = null,
     IReadOnlySet<Guid>? RestrictToPatientIds = null);
 
+public sealed record TenantAppointmentStatusCounts(
+    Guid TenantId,
+    IReadOnlyDictionary<AppointmentStatus, int> Counts);
+
+public sealed record PlatformAppointmentStatusCountsResult(
+    IReadOnlyList<TenantAppointmentStatusCounts> CoveredTenants,
+    IReadOnlyList<Guid> UnavailableTenantIds);
+
 public interface IAppointmentRepository
 {
     Task<Appointment?> GetByIdAsync(
@@ -52,6 +60,11 @@ public interface IAppointmentRepository
 
     Task<IReadOnlyDictionary<AppointmentStatus, int>> CountByStatusAsync(
         Guid? tenantId,
+        DateTimeOffset? fromUtc,
+        DateTimeOffset? toExclusiveUtc,
+        CancellationToken cancellationToken = default);
+
+    Task<PlatformAppointmentStatusCountsResult> CountPlatformByTenantAndStatusAsync(
         DateTimeOffset? fromUtc,
         DateTimeOffset? toExclusiveUtc,
         CancellationToken cancellationToken = default);

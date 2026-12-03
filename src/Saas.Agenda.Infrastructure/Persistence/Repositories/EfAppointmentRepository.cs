@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
 using Npgsql;
 using Saas.Agenda.Application.Ports;
 using Saas.Agenda.Domain.Entities;
@@ -11,7 +12,8 @@ internal sealed class EfAppointmentRepository(
     TenantAgendaDbContextAccessor contextAccessor,
     ITenantAgendaDbContextFactory dbContextFactory,
     ITenantDatabaseMigratorPort databaseMigrator,
-    ITenantConnectionResolver connectionResolver)
+    ITenantConnectionResolver connectionResolver,
+    ILogger<EfAppointmentRepository> logger)
     : IAppointmentRepository
 {
     public Task<Appointment?> GetByIdAsync(
@@ -228,6 +230,55 @@ internal sealed class EfAppointmentRepository(
         }
 
         return totals;
+    }
+
+    public async Task<PlatformAppointmentStatusCountsResult> CountPlatformByTenantAndStatusAsync(
+        DateTimeOffset? fromUtc,
+        DateTimeOffset? toExclusiveUtc,
+        CancellationToken cancellationToken = default)
+    {
+        var configuredTenantIds = connectionResolver
+            .ListConfiguredTenantIds()
+            .OrderBy(id => id)
+            .ToList();
+
+        if (configuredTenantIds.Count == 0)
+        {
+            return new PlatformAppointmentStatusCountsResult([], []);
+        }
+
+        var covered = new List<TenantAppointmentStatusCounts>(configuredTenantIds.Count);
+        var unavailable = new List<Guid>();
+
+        foreach (var configuredTenantId in configuredTenantIds)
+        {
+            try
+            {
+                var tenantCounts = await TenantPersistenceHelper.ExecuteIsolatedAsync(
+                    dbContextFactory,
+                    databaseMigrator,
+                    configuredTenantId,
+                    dbContext => CountInDbContextAsync(
+                        dbContext,
+                        configuredTenantId,
+                        fromUtc,
+                        toExclusiveUtc,
+                        cancellationToken),
+                    cancellationToken);
+
+                covered.Add(new TenantAppointmentStatusCounts(configuredTenantId, tenantCounts));
+            }
+            catch (TenantDatabaseUnavailableException ex)
+            {
+                logger.LogWarning(
+                    "Tenant database unavailable during platform agenda metric aggregation. TenantId={TenantId}, ErrorCode={ErrorCode}",
+                    configuredTenantId,
+                    ex.ErrorCode);
+                unavailable.Add(configuredTenantId);
+            }
+        }
+
+        return new PlatformAppointmentStatusCountsResult(covered, unavailable);
     }
 
     public Task<RepositoryWriteOutcome> AddAsync(
