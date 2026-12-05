@@ -33,4 +33,7 @@
               GrpcServices="Both"
               Link="Protos\agenda_reference.proto" />
   </ItemGroup>
+  <ItemGroup>
+    <Protobuf Include="../../protos/tenant_preparation/v1/tenant_preparation.proto" GrpcServices="Both" />
+  </ItemGroup>
 </Project>

@@ -11,8 +11,13 @@ public sealed record SpecialistLookupResult(
     public static SpecialistLookupResult Unavailable() => new(true, null);
 }
 
+public enum ClinicActorAuthority { Allowed, Denied, Unavailable }
+
 public interface IAgendaDirectoryPort
 {
+    Task<ClinicActorAuthority> ValidateActorAsync(AgendaActorContext actor, CancellationToken cancellationToken) =>
+        Task.FromResult(ClinicActorAuthority.Allowed);
+
     Task<SpecialistLookupResult> GetSpecialistAsync(
         Guid tenantId,
         Guid specialistId,

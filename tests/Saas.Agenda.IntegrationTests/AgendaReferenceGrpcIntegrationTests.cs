@@ -24,6 +24,7 @@ using Saas.Agenda.Infrastructure.Persistence;
 using Saas.Agenda.Infrastructure.Persistence.Tenancy;
 using Saas.Agenda.Infrastructure.Security;
 using Saas.Contracts.AgendaReference.V1;
+using Saas.Contracts.TenantPreparation.V1;
 using DomainAppointmentStatus = Saas.Agenda.Domain.ValueObjects.AppointmentStatus;
 using ProtoAppointmentStatus = Saas.Contracts.AgendaReference.V1.AppointmentStatus;
 using SysDirectory = System.IO.Directory;
@@ -70,6 +71,10 @@ public sealed class AgendaReferenceGrpcIntegrationTests : IClassFixture<MultiPos
                 .Replace('/', '_');
             TlsTestPkiHelper.WriteAsciiFile(clinicalKeyPath, clinicalServiceKey);
 
+            var platformKey = Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
+            var platformKeyPath = Path.Combine(tempDir, "platform-preparation-consumer.key");
+            TlsTestPkiHelper.WriteAsciiFile(platformKeyPath, platformKey);
+
             var httpPort = TlsTestPkiHelper.AllocateFreeLoopbackPort();
             var grpcPort = TlsTestPkiHelper.AllocateFreeLoopbackPort();
             var unreachablePgPort = TlsTestPkiHelper.AllocateFreeLoopbackPort();
@@ -84,6 +89,7 @@ public sealed class AgendaReferenceGrpcIntegrationTests : IClassFixture<MultiPos
                 ["InternalGrpc:ServerCertificatePath"] = certPath,
                 ["InternalGrpc:ServerPrivateKeyPath"] = privKeyPath,
                 ["InternalGrpc:Consumers:Clinical:ServiceKeyFilePath"] = clinicalKeyPath,
+                ["InternalGrpc:Consumers:Platform:ServiceKeyFilePath"] = platformKeyPath,
                 [$"TenantDatabases:Connections:{MultiPostgresFixture.ClinicAId}"] = _fixture.TenantADbConnectionString,
                 [$"TenantDatabases:Connections:{MultiPostgresFixture.ClinicBId}"] = _fixture.TenantBDbConnectionString,
                 [$"TenantDatabases:Connections:{unreachableTenantId}"] =
@@ -107,6 +113,7 @@ public sealed class AgendaReferenceGrpcIntegrationTests : IClassFixture<MultiPos
             };
 
             await using var hostApp = await StartAgendaHostAsync(configValues);
+            await VerifyPreparationAsync(caCert, grpcPort, platformKey, clinicalServiceKey);
             await SeedAndVerifyAsync(
                 hostApp,
                 caCert,
@@ -142,6 +149,54 @@ public sealed class AgendaReferenceGrpcIntegrationTests : IClassFixture<MultiPos
         using var httpClient = new HttpClient { BaseAddress = new Uri($"http://127.0.0.1:{httpPort}") };
         var liveResponse = await httpClient.GetAsync("/health/live");
         Assert.Equal(HttpStatusCode.OK, liveResponse.StatusCode);
+    }
+
+    private static async Task VerifyPreparationAsync(
+        X509Certificate2 caCert, int grpcPort, string platformKey, string clinicalKey)
+    {
+        using var channel = CreateTrustedTlsChannel($"https://localhost:{grpcPort}", caCert);
+        var client = new TenantPreparationService.TenantPreparationServiceClient(channel);
+        var operation = Guid.NewGuid().ToString("D");
+        var headers = new Metadata { { InternalGrpcOptions.HeaderName, platformKey } };
+        var request = new EnsureTenantReadyRequest
+        {
+            TenantId = MultiPostgresFixture.ClinicAId.ToString("D"), OperationId = operation
+        };
+
+        var wrongConsumer = await Assert.ThrowsAsync<RpcException>(async () =>
+            await client.EnsureTenantReadyAsync(request, new Metadata { { InternalGrpcOptions.HeaderName, clinicalKey } }));
+        Assert.Equal(StatusCode.PermissionDenied, wrongConsumer.StatusCode);
+
+        var duplicates = new Metadata
+        {
+            { InternalGrpcOptions.HeaderName, platformKey },
+            { InternalGrpcOptions.HeaderName, platformKey }
+        };
+        var duplicate = await Assert.ThrowsAsync<RpcException>(async () =>
+            await client.EnsureTenantReadyAsync(request, duplicates));
+        Assert.Equal(StatusCode.Unauthenticated, duplicate.StatusCode);
+
+        var results = await Task.WhenAll(
+            client.EnsureTenantReadyAsync(request, headers).ResponseAsync,
+            client.EnsureTenantReadyAsync(request, headers).ResponseAsync);
+        Assert.Equal(results[0], results[1]);
+        Assert.Equal(request.TenantId, results[0].TenantId);
+        Assert.Equal(operation, results[0].OperationId);
+        Assert.Equal("agenda", results[0].Service);
+        Assert.True(results[0].TenantBound);
+        Assert.False(string.IsNullOrWhiteSpace(results[0].MigrationVersion));
+
+        var otherTenant = new EnsureTenantReadyRequest
+        {
+            TenantId = MultiPostgresFixture.ClinicBId.ToString("D"), OperationId = Guid.NewGuid().ToString("D")
+        };
+        var readyB = await client.EnsureTenantReadyAsync(otherTenant, headers);
+        Assert.Equal(otherTenant.TenantId, readyB.TenantId);
+        Assert.Equal(results[0].MigrationVersion, readyB.MigrationVersion);
+
+        request.OperationId = Guid.NewGuid().ToString("D");
+        var conflict = await Assert.ThrowsAsync<RpcException>(async () => await client.EnsureTenantReadyAsync(request, headers));
+        Assert.Equal(StatusCode.FailedPrecondition, conflict.StatusCode);
     }
 
     private async Task SeedAndVerifyAsync(
@@ -468,6 +523,7 @@ public sealed class AgendaReferenceGrpcIntegrationTests : IClassFixture<MultiPos
 
         if (grpcMaterial is not null)
         {
+            app.MapGrpcService<TenantPreparationGrpcService>().AllowAnonymous().RequireHost($"*:{grpcMaterial.Port}");
             app.MapGrpcService<AgendaReferenceGrpcService>()
                 .AllowAnonymous()
                 .RequireHost($"*:{grpcMaterial.Port}");

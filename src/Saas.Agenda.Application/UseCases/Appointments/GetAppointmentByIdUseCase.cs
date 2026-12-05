@@ -48,7 +48,7 @@ public sealed class GetAppointmentByIdUseCase(
                 403));
         }
 
-        if (actor.Role == OrgRole.AUXILIAR)
+        if (actor.Role is OrgRole.AUXILIAR or OrgRole.ADMIN_CLINICA or OrgRole.ESPECIALISTA)
         {
             var access = await accessControlPort.EvaluatePatientAccessAsync(
                 actor.AccountId,

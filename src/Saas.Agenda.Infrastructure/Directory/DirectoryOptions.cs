@@ -16,7 +16,7 @@ public sealed class DirectoryOptions
     public const string SectionName = "Directory";
 
     public string Mode { get; init; } = "Local";
-    public string GrpcAddress { get; init; } = "https://identity-api:8090";
+    public string GrpcAddress { get; init; } = "https://identity-api:8082";
     public string ServerCaCertificatePath { get; init; } = string.Empty;
     public string InternalServiceKey { get; init; } = string.Empty;
     public string InternalServiceKeyFilePath { get; init; } = string.Empty;

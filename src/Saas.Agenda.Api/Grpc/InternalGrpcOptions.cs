@@ -21,6 +21,7 @@ public sealed class InternalGrpcOptions
     public const string HeaderName = "x-internal-service-key";
     public const string CorrelationIdHeaderName = "x-correlation-id";
     public const string ClinicalConsumerId = "Clinical";
+    public const string PlatformConsumerId = "Platform";
     public const int DefaultPort = 8094;
     public const int MinimumKeyBytes = 32;
     public const int MinimumDistinctKeyBytes = 12;
@@ -29,7 +30,7 @@ public sealed class InternalGrpcOptions
     private const string ConsumerServiceKeyFilePathSetting = "ServiceKeyFilePath";
 
     private static readonly string[] ForbiddenRootSettings = ["InternalServiceKey", "ApiKey"];
-    private static readonly string[] AuthorizedConsumerIds = [ClinicalConsumerId];
+    private static readonly string[] AuthorizedConsumerIds = [ClinicalConsumerId, PlatformConsumerId];
 
     public bool Enabled { get; set; }
 
