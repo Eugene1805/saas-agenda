@@ -600,6 +600,11 @@ internal sealed class StubAgendaAccessControlPort : IAgendaAccessControlPort
             return Task.FromResult(AuthorizedPatientsScopeResult.AllTenantPatients());
         }
 
+        if (actorRole == OrgRole.ESPECIALISTA && tenantId == TestFixtures.NorteTenantId && actorAccountId == TestFixtures.MendozaNorteId)
+        {
+            return Task.FromResult(AuthorizedPatientsScopeResult.RestrictedSet(new HashSet<Guid> { TestFixtures.Pat0101Id }));
+        }
+
         if (actorRole == OrgRole.AUXILIAR && tenantId == TestFixtures.NorteTenantId && actorAccountId == TestFixtures.AuxNorteId)
         {
             return Task.FromResult(AuthorizedPatientsScopeResult.RestrictedSet(new HashSet<Guid>

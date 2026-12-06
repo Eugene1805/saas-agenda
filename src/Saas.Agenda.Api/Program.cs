@@ -9,6 +9,7 @@ using Saas.Agenda.Infrastructure.Persistence;
 using Saas.Agenda.Infrastructure.Security;
 
 var builder = WebApplication.CreateBuilder(args);
+var requireIntegrated = !builder.Environment.IsDevelopment() && !builder.Environment.IsEnvironment("Testing");
 
 var httpPort = builder.Configuration.GetValue("Ports:Http", 8080);
 var internalGrpcOptions = InternalGrpcOptions.FromConfiguration(builder.Configuration);
@@ -36,7 +37,7 @@ if (grpcMaterial is not null)
     builder.Services.AddGrpc();
 }
 
-builder.Services.AddAgendaInfrastructure(builder.Configuration);
+builder.Services.AddAgendaInfrastructure(builder.Configuration, requireIntegrated);
 
 JwtSecurityTokenHandler.DefaultMapInboundClaims = false;
 
@@ -87,7 +88,7 @@ if (grpcMaterial is not null)
     app.Lifetime.ApplicationStopped.Register(grpcMaterial.Dispose);
 }
 
-await InitializeDatabaseWithRetryAsync(app.Services, app.Environment.IsProduction(), app.Logger);
+await InitializeDatabaseWithRetryAsync(app.Services, requireIntegrated, app.Logger);
 
 app.UseExceptionHandler();
 app.UseCors("VitalFrontend");
@@ -102,6 +103,7 @@ app.MapMetricsEndpoints();
 
 if (grpcMaterial is not null)
 {
+    app.MapGrpcService<TenantPreparationGrpcService>().AllowAnonymous().RequireHost($"*:{grpcMaterial.Port}");
     app.MapGrpcService<AgendaReferenceGrpcService>()
         .AllowAnonymous()
         .RequireHost($"*:{grpcMaterial.Port}");

@@ -12,6 +12,58 @@ internal sealed class GrpcAgendaDirectoryAdapter(
     IOptions<DirectoryOptions> optionsAccessor,
     ILogger<GrpcAgendaDirectoryAdapter> logger) : IAgendaDirectoryPort
 {
+    public async Task<ClinicActorAuthority> ValidateActorAsync(AgendaActorContext actor, CancellationToken cancellationToken)
+    {
+        if (actor.TenantId is not Guid tenantId || tenantId == Guid.Empty || actor.AccountId == Guid.Empty)
+        {
+            return ClinicActorAuthority.Denied;
+        }
+
+        var opts = optionsAccessor.Value;
+        var key = opts.ResolveInternalServiceKey();
+        if (opts.SimulateUnavailable || string.IsNullOrWhiteSpace(key))
+        {
+            return ClinicActorAuthority.Unavailable;
+        }
+
+        try
+        {
+            using var call = client.GetAccountAuthorizationContextAsync(new GetAccountAuthorizationContextRequest
+            {
+                TenantId = tenantId.ToString("D"),
+                AccountId = actor.AccountId.ToString("D")
+            }, new Metadata { { "x-internal-service-key", key } },
+                DateTime.UtcNow.AddSeconds(Math.Clamp(opts.TimeoutSeconds, 1, 60)), cancellationToken);
+            var reply = await call.ResponseAsync;
+            if (!Guid.TryParseExact(reply.TenantId, "D", out var returnedTenant) || returnedTenant != tenantId ||
+                !Guid.TryParseExact(reply.AccountId, "D", out var returnedAccount) || returnedAccount != actor.AccountId ||
+                !Enum.IsDefined(reply.Role) || reply.Role == OrganizationalRole.Unspecified)
+            {
+                return ClinicActorAuthority.Unavailable;
+            }
+
+            var role = actor.Role switch
+            {
+                OrgRole.ADMIN_CLINICA => OrganizationalRole.AdminClinica,
+                OrgRole.ESPECIALISTA => OrganizationalRole.Especialista,
+                OrgRole.AUXILIAR => OrganizationalRole.Auxiliar,
+                _ => OrganizationalRole.Unspecified
+            };
+            return reply.Active && !reply.MustChangePassword && reply.Role == role
+                ? ClinicActorAuthority.Allowed
+                : ClinicActorAuthority.Denied;
+        }
+        catch (RpcException ex) when (!cancellationToken.IsCancellationRequested && ex.StatusCode is StatusCode.NotFound or StatusCode.PermissionDenied)
+        {
+            return ClinicActorAuthority.Denied;
+        }
+        catch (RpcException ex) when (!cancellationToken.IsCancellationRequested)
+        {
+            logger.LogWarning("Identity account authority check failed with {StatusCode}.", ex.StatusCode);
+            return ClinicActorAuthority.Unavailable;
+        }
+    }
+
     public async Task<SpecialistLookupResult> GetSpecialistAsync(
         Guid tenantId,
         Guid specialistId,

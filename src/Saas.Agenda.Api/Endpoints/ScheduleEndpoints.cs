@@ -24,7 +24,8 @@ internal static class ScheduleEndpoints
     {
         var group = endpoints.MapGroup("/v1/schedules")
             .WithTags("Schedules")
-            .RequireAuthorization();
+            .RequireAuthorization()
+            .AddEndpointFilter<ClinicActorAuthorityFilter>();
 
         group.MapGet("/clinic", async (
                 ClaimsPrincipal user,

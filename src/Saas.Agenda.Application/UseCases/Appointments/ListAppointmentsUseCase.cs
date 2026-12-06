@@ -59,13 +59,20 @@ public sealed class ListAppointmentsUseCase(
         }
 
         IReadOnlySet<Guid>? restrictedPatients = null;
-        if (query.Actor.Role == OrgRole.AUXILIAR)
+        if (query.Actor.Role is OrgRole.AUXILIAR or OrgRole.ESPECIALISTA or OrgRole.ADMIN_CLINICA)
         {
             var scope = await accessControlPort.GetAuthorizedPatientIdsAsync(
                 query.Actor.AccountId,
                 tenantId,
                 query.Actor.Role,
                 cancellationToken);
+
+            if (scope.IsDenied || scope.IsLimitExceeded)
+            {
+                return Result.Failure<AppointmentListResponse>(scope.IsDenied
+                    ? new DomainError("FORBIDDEN_AGENDA_SCOPE", "El actor no tiene acceso clínico vigente.", 403)
+                    : new DomainError("CLINICAL_SCOPE_LIMIT_EXCEEDED", "El ámbito de citas supera el límite soportado.", 429));
+            }
 
             if (scope.ServiceUnavailable)
             {

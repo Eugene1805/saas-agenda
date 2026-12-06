@@ -29,8 +29,14 @@ public sealed record AccessControlCheckResult(
 public sealed record AuthorizedPatientsScopeResult(
     bool ServiceUnavailable,
     bool AllowAllTenantPatients,
-    IReadOnlySet<Guid> AllowedPatientIds)
+    IReadOnlySet<Guid> AllowedPatientIds,
+    bool IsDenied = false,
+    bool IsLimitExceeded = false)
 {
+    public static AuthorizedPatientsScopeResult Denied() => new(false, false, new HashSet<Guid>(), IsDenied: true);
+
+    public static AuthorizedPatientsScopeResult LimitExceeded() => new(false, false, new HashSet<Guid>(), IsLimitExceeded: true);
+
     private static readonly IReadOnlySet<Guid> EmptySet = new HashSet<Guid>();
 
     public static AuthorizedPatientsScopeResult AllTenantPatients() =>

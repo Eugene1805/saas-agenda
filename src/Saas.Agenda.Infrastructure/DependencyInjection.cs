@@ -13,6 +13,8 @@ using Saas.Agenda.Infrastructure.Persistence.Repositories;
 using Saas.Agenda.Infrastructure.Persistence.Tenancy;
 using Saas.Agenda.Infrastructure.Platform;
 using Saas.Agenda.Infrastructure.Security;
+using Saas.Contracts.PlatformIdentity.V1;
+using Saas.Contracts.ClinicalAccess.V1;
 using Saas.Contracts.IdentityDirectory.V1;
 
 namespace Saas.Agenda.Infrastructure;
@@ -21,7 +23,8 @@ public static class DependencyInjection
 {
     public static IServiceCollection AddAgendaInfrastructure(
         this IServiceCollection services,
-        IConfiguration configuration)
+        IConfiguration configuration,
+        bool isProduction = false)
     {
         var jwtSection = configuration.GetSection(JwtOptions.SectionName);
         if (!string.IsNullOrWhiteSpace(jwtSection["SigningKey"]))
@@ -45,7 +48,17 @@ public static class DependencyInjection
         services.Configure<DirectoryOptions>(directorySection);
         var directoryOptions = directorySection.Get<DirectoryOptions>() ?? new DirectoryOptions();
         services.Configure<AccessControlOptions>(configuration.GetSection(AccessControlOptions.SectionName));
-        services.Configure<TenantDatabasesOptions>(configuration.GetSection(TenantDatabasesOptions.SectionName));
+        var databasesSection = configuration.GetSection(TenantDatabasesOptions.SectionName);
+        services.Configure<TenantDatabasesOptions>(databasesSection);
+        if (isProduction)
+        {
+            services.AddOptions<TenantDatabasesOptions>()
+                .Validate(options => options.RequireVerifyFull && options.EnforceDestinationPolicy &&
+                    options.ExpectedDatabaseName == TenantDatabasesOptions.DefaultDatabaseName &&
+                    options.ExpectedUsername == TenantDatabasesOptions.DefaultUsername,
+                    "Production requires VerifyFull and the service-private PostgreSQL destination.")
+                .ValidateOnStart();
+        }
 
         services.AddSingleton<PostgreSqlTlsTrustResolver>();
         services.AddSingleton<ITenantConnectionResolver, TenantConnectionResolver>();
@@ -57,9 +70,17 @@ public static class DependencyInjection
         services.AddSingleton<IClockPort, SystemClockAdapter>();
         services.AddScoped<IAppointmentRepository, EfAppointmentRepository>();
         services.AddScoped<IScheduleRepository, EfScheduleRepository>();
-        services.AddScoped<ITenantAccessStatePort, LocalTenantAccessStateAdapter>();
+        if (InternalGrpcClient<TenantAccessService.TenantAccessServiceClient>.IsIntegrated(configuration, "Platform", isProduction))
+        {
+            InternalGrpcClient<TenantAccessService.TenantAccessServiceClient>.Register(services, configuration, "Platform");
+            services.AddScoped<ITenantAccessStatePort, GrpcTenantAccessStateAdapter>();
+        }
+        else
+        {
+            services.AddScoped<ITenantAccessStatePort, LocalTenantAccessStateAdapter>();
+        }
 
-        if (string.Equals(directoryOptions.Mode, "Grpc", StringComparison.OrdinalIgnoreCase))
+        if (InternalGrpcClient<IdentityDirectoryService.IdentityDirectoryServiceClient>.IsIntegrated(configuration, "Directory", isProduction))
         {
             var serviceKey = directoryOptions.ResolveInternalServiceKey();
             if (string.IsNullOrWhiteSpace(serviceKey) ||
@@ -84,7 +105,15 @@ public static class DependencyInjection
         {
             services.AddScoped<IAgendaDirectoryPort, LocalAgendaDirectoryAdapter>();
         }
-        services.AddScoped<IAgendaAccessControlPort, LocalAgendaAccessControlAdapter>();
+        if (InternalGrpcClient<ClinicalAccessService.ClinicalAccessServiceClient>.IsIntegrated(configuration, "AccessControl", isProduction))
+        {
+            InternalGrpcClient<ClinicalAccessService.ClinicalAccessServiceClient>.Register(services, configuration, "AccessControl");
+            services.AddScoped<IAgendaAccessControlPort, GrpcAgendaAccessControlAdapter>();
+        }
+        else
+        {
+            services.AddScoped<IAgendaAccessControlPort, LocalAgendaAccessControlAdapter>();
+        }
         services.AddScoped<AgendaDbInitializer>();
 
         services.AddScoped<ListAppointmentsUseCase>();
