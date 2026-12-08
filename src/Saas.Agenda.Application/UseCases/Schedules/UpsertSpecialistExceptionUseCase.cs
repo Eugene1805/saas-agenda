@@ -54,6 +54,21 @@ public sealed class UpsertSpecialistExceptionUseCase(
         }
 
         var v = validation.Value;
+        if (!v.IsUnavailable)
+        {
+            var clinicClosure = await scheduleRepository.GetClinicClosureByDateAsync(
+                tenantId,
+                v.DateGmt6,
+                cancellationToken);
+            if (clinicClosure is not null)
+            {
+                return Result.Failure<ScheduleExceptionDto>(new DomainError(
+                    "CLINIC_CLOSURE_CONFLICT",
+                    $"La clínica tiene un cierre general el {Gmt6Clock.FormatDateGmt6(v.DateGmt6)} ({clinicClosure.Reason}); no es posible habilitar jornada especial ese día.",
+                    409));
+            }
+        }
+
         var futureApts = await appointmentRepository.ListFutureActiveBySpecialistAsync(
             tenantId,
             command.SpecialistId,

@@ -18,6 +18,10 @@ public sealed record UpsertSpecialistExceptionHttpRequest(
     string? CustomEndTime,
     string Reason);
 
+public sealed record CreateClinicClosureHttpRequest(
+    string DateGmt6,
+    string Reason);
+
 internal static class ScheduleEndpoints
 {
     public static void MapScheduleEndpoints(this IEndpointRouteBuilder endpoints)
@@ -81,6 +85,89 @@ internal static class ScheduleEndpoints
             .Produces<ProblemDetails>(StatusCodes.Status409Conflict)
             .Produces<ProblemDetails>(StatusCodes.Status503ServiceUnavailable);
 
+        group.MapGet("/clinic/closures", async (
+                ClaimsPrincipal user,
+                ListClinicClosuresUseCase useCase,
+                HttpContext httpContext,
+                CancellationToken cancellationToken) =>
+            {
+                if (!user.TryGetActorContext(out var actor))
+                {
+                    return Results.Unauthorized();
+                }
+
+                var result = await useCase.ExecuteAsync(actor, cancellationToken);
+                return result.IsSuccess
+                    ? Results.Ok(result.Value)
+                    : ProblemDetailsMapper.ToProblem(result.Error, httpContext);
+            })
+            .WithName("ListClinicClosures")
+            .WithSummary("Consultar días de cierre general de la clínica (GMT-6)")
+            .WithDescription("Lista las fechas completas futuras en GMT-6 en las que la clínica permanece cerrada para todos los especialistas.")
+            .Produces<IReadOnlyList<ClinicClosureDto>>(StatusCodes.Status200OK)
+            .Produces(StatusCodes.Status401Unauthorized)
+            .Produces<ProblemDetails>(StatusCodes.Status403Forbidden)
+            .Produces<ProblemDetails>(StatusCodes.Status503ServiceUnavailable);
+
+        group.MapPost("/clinic/closures", async (
+                ClaimsPrincipal user,
+                CreateClinicClosureHttpRequest request,
+                CreateClinicClosureUseCase useCase,
+                HttpContext httpContext,
+                CancellationToken cancellationToken) =>
+            {
+                if (!user.TryGetActorContext(out var actor))
+                {
+                    return Results.Unauthorized();
+                }
+
+                var result = await useCase.ExecuteAsync(
+                    new CreateClinicClosureCommand(actor, request.DateGmt6, request.Reason),
+                    cancellationToken);
+
+                return result.IsSuccess
+                    ? Results.Created($"/v1/schedules/clinic/closures/{result.Value.Id}", result.Value)
+                    : ProblemDetailsMapper.ToProblem(result.Error, httpContext);
+            })
+            .WithName("CreateClinicClosure")
+            .WithSummary("Registrar día de cierre general de la clínica (solo AdminClinica)")
+            .WithDescription("Bloquea la fecha completa en GMT-6 para todos los especialistas. Rechaza con 409 si existen citas activas programadas en esa fecha.")
+            .Produces<ClinicClosureDto>(StatusCodes.Status201Created)
+            .Produces<ProblemDetails>(StatusCodes.Status400BadRequest)
+            .Produces(StatusCodes.Status401Unauthorized)
+            .Produces<ProblemDetails>(StatusCodes.Status403Forbidden)
+            .Produces<ProblemDetails>(StatusCodes.Status409Conflict)
+            .Produces<ProblemDetails>(StatusCodes.Status503ServiceUnavailable);
+
+        group.MapDelete("/clinic/closures/{closureId:guid}", async (
+                Guid closureId,
+                ClaimsPrincipal user,
+                DeleteClinicClosureUseCase useCase,
+                HttpContext httpContext,
+                CancellationToken cancellationToken) =>
+            {
+                if (!user.TryGetActorContext(out var actor))
+                {
+                    return Results.Unauthorized();
+                }
+
+                var result = await useCase.ExecuteAsync(
+                    new DeleteClinicClosureCommand(actor, closureId),
+                    cancellationToken);
+
+                return result.IsSuccess
+                    ? Results.NoContent()
+                    : ProblemDetailsMapper.ToProblem(result.Error, httpContext);
+            })
+            .WithName("DeleteClinicClosure")
+            .WithSummary("Retirar día de cierre general de la clínica (solo AdminClinica)")
+            .WithDescription("Elimina un cierre general futuro restaurando la disponibilidad ordinaria de los especialistas.")
+            .Produces(StatusCodes.Status204NoContent)
+            .Produces(StatusCodes.Status401Unauthorized)
+            .Produces<ProblemDetails>(StatusCodes.Status403Forbidden)
+            .Produces<ProblemDetails>(StatusCodes.Status404NotFound)
+            .Produces<ProblemDetails>(StatusCodes.Status503ServiceUnavailable);
+
         group.MapGet("/specialists/{specialistId:guid}", async (
                 Guid specialistId,
                 ClaimsPrincipal user,
@@ -133,8 +220,8 @@ internal static class ScheduleEndpoints
                     : ProblemDetailsMapper.ToProblem(result.Error, httpContext);
             })
             .WithName("UpdateSpecialistSchedule")
-            .WithSummary("Configurar horario propio del especialista o usar respaldo de clínica")
-            .WithDescription("Autorizado para AdminClinica o el propio Especialista. Rechaza con 409 si el recorte deja citas futuras activas fuera de jornada.")
+            .WithSummary("Configurar horario propio del especialista (solo Especialista)")
+            .WithDescription("Autorizado únicamente para el propio Especialista. Rechaza con 409 si el recorte deja citas futuras activas fuera de jornada.")
             .Produces<SpecialistScheduleDto>(StatusCodes.Status200OK)
             .Produces<ProblemDetails>(StatusCodes.Status400BadRequest)
             .Produces(StatusCodes.Status401Unauthorized)

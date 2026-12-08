@@ -30,6 +30,7 @@ internal static class TestFixtures
     public static readonly AgendaActorContext SuperAdminActor = new(SuperAdminId, null, OrgRole.SUPER_ADMIN, "Operador Plataforma");
     public static readonly AgendaActorContext AdminNorteActor = new(AdminNorteId, NorteTenantId, OrgRole.ADMIN_CLINICA, "Lic. Mariana Paredes");
     public static readonly AgendaActorContext AuxNorteActor = new(AuxNorteId, NorteTenantId, OrgRole.AUXILIAR, "Enf. Clara Ramírez");
+    public static readonly AgendaActorContext AuxValleActor = new(Guid.Parse("20000000-0000-0000-0000-000000000011"), ValleTenantId, OrgRole.AUXILIAR, "Auxiliar Valle");
     public static readonly AgendaActorContext MendozaNorteActor = new(MendozaNorteId, NorteTenantId, OrgRole.ESPECIALISTA, "Dra. Sofía Mendoza");
     public static readonly AgendaActorContext SalazarNorteActor = new(SalazarNorteId, NorteTenantId, OrgRole.ESPECIALISTA, "Dr. Mateo Salazar");
     public static readonly AgendaActorContext AdminValleActor = new(AdminValleId, ValleTenantId, OrgRole.ADMIN_CLINICA, "Ing. Rodrigo Téllez");
@@ -252,6 +253,7 @@ internal sealed class InMemoryAppointmentRepository : IAppointmentRepository
     public Task<RepositoryWriteOutcome> UpdateWithHistoryAsync(
         Appointment appointment,
         AppointmentHistoryEntry historyEntry,
+        bool checkClinicClosure = false,
         CancellationToken cancellationToken = default)
     {
         if (SimulateDbScheduleConflict)
@@ -268,6 +270,8 @@ internal sealed class InMemoryScheduleRepository : IScheduleRepository
     public Dictionary<Guid, ClinicSchedule> ClinicSchedules { get; } = [];
     public List<SpecialistSchedule> SpecialistSchedules { get; } = [];
     public List<SpecialistScheduleException> Exceptions { get; } = [];
+    public List<ClinicScheduleClosure> ClinicClosures { get; } = [];
+    public InMemoryAppointmentRepository? LinkedAppointments { get; set; }
 
     public void SeedDefaultNorteSchedules(DateTimeOffset utcNow)
     {
@@ -453,11 +457,105 @@ internal sealed class InMemoryScheduleRepository : IScheduleRepository
         Exceptions.RemoveAll(e => e.Id == exception.Id);
         return Task.CompletedTask;
     }
+
+    public Task<IReadOnlyList<ClinicScheduleClosure>> ListClinicClosuresAsync(
+        Guid tenantId,
+        DateOnly? fromDateGmt6 = null,
+        CancellationToken cancellationToken = default)
+    {
+        IReadOnlyList<ClinicScheduleClosure> result = ClinicClosures
+            .Where(c => c.TenantId == tenantId && (!fromDateGmt6.HasValue || c.DateGmt6 >= fromDateGmt6.Value))
+            .OrderBy(c => c.DateGmt6)
+            .ToArray();
+        return Task.FromResult(result);
+    }
+
+    public Task<ClinicScheduleClosure?> GetClinicClosureByDateAsync(
+        Guid tenantId,
+        DateOnly dateGmt6,
+        CancellationToken cancellationToken = default)
+    {
+        var found = ClinicClosures.FirstOrDefault(c => c.TenantId == tenantId && c.DateGmt6 == dateGmt6);
+        return Task.FromResult(found);
+    }
+
+    public Task<ClinicScheduleClosure?> GetClinicClosureByIdAsync(
+        Guid tenantId,
+        Guid closureId,
+        CancellationToken cancellationToken = default)
+    {
+        var found = ClinicClosures.FirstOrDefault(c => c.TenantId == tenantId && c.Id == closureId);
+        return Task.FromResult(found);
+    }
+
+    public Task<ClinicClosureWriteResult> TryAddClinicClosureAsync(
+        ClinicScheduleClosure closure,
+        DateTimeOffset dayStartUtc,
+        DateTimeOffset dayEndExclusiveUtc,
+        CancellationToken cancellationToken = default)
+    {
+        if (ClinicClosures.Any(c => c.TenantId == closure.TenantId && c.DateGmt6 == closure.DateGmt6))
+        {
+            return Task.FromResult(ClinicClosureWriteResult.Duplicate());
+        }
+
+        if (LinkedAppointments is not null)
+        {
+            var normalizedStart = dayStartUtc.ToUniversalTime();
+            var normalizedEnd = dayEndExclusiveUtc.ToUniversalTime();
+            var conflicts = LinkedAppointments.Items
+                .Where(a =>
+                    a.TenantId == closure.TenantId &&
+                    a.BlocksSchedule &&
+                    a.ScheduledStartUtc < normalizedEnd &&
+                    a.ScheduledEndUtc > normalizedStart)
+                .OrderBy(a => a.ScheduledStartUtc)
+                .ToArray();
+
+            if (conflicts.Length > 0)
+            {
+                return Task.FromResult(ClinicClosureWriteResult.HasConflicts(conflicts));
+            }
+        }
+
+        ClinicClosures.Add(closure);
+        return Task.FromResult(ClinicClosureWriteResult.Created());
+    }
+
+    public Task DeleteClinicClosureAsync(
+        ClinicScheduleClosure closure,
+        CancellationToken cancellationToken = default)
+    {
+        ClinicClosures.RemoveAll(c => c.Id == closure.Id);
+        return Task.CompletedTask;
+    }
 }
 
 internal sealed class StubTenantAccessStatePort : ITenantAccessStatePort
 {
     public bool Unavailable { get; set; }
+    public HashSet<Guid> AuxNorteLinkedSpecialists { get; } = [TestFixtures.MendozaNorteId];
+
+    public Task<ClinicActorAuthority> ValidateAuxiliaryLinkAsync(
+        Guid tenantId,
+        Guid auxiliaryAccountId,
+        Guid specialistId,
+        CancellationToken cancellationToken = default)
+    {
+        if (Unavailable)
+        {
+            return Task.FromResult(ClinicActorAuthority.Unavailable);
+        }
+
+        if (tenantId == TestFixtures.NorteTenantId &&
+            auxiliaryAccountId == TestFixtures.AuxNorteId &&
+            AuxNorteLinkedSpecialists.Contains(specialistId))
+        {
+            return Task.FromResult(ClinicActorAuthority.Allowed);
+        }
+
+        return Task.FromResult(ClinicActorAuthority.Denied);
+    }
 
     public Task<TenantLookupResult> GetByTenantIdAsync(Guid tenantId, CancellationToken cancellationToken = default)
     {
@@ -506,6 +604,28 @@ internal sealed class StubTenantAccessStatePort : ITenantAccessStatePort
 internal sealed class StubAgendaDirectoryPort : IAgendaDirectoryPort
 {
     public bool Unavailable { get; set; }
+    public HashSet<Guid> AuxNorteLinkedSpecialists { get; } = [TestFixtures.MendozaNorteId];
+
+    public Task<ClinicActorAuthority> ValidateAuxiliaryLinkAsync(
+        Guid tenantId,
+        Guid auxiliaryAccountId,
+        Guid specialistId,
+        CancellationToken cancellationToken = default)
+    {
+        if (Unavailable)
+        {
+            return Task.FromResult(ClinicActorAuthority.Unavailable);
+        }
+
+        if (tenantId == TestFixtures.NorteTenantId &&
+            auxiliaryAccountId == TestFixtures.AuxNorteId &&
+            AuxNorteLinkedSpecialists.Contains(specialistId))
+        {
+            return Task.FromResult(ClinicActorAuthority.Allowed);
+        }
+
+        return Task.FromResult(ClinicActorAuthority.Denied);
+    }
 
     private static readonly SpecialistSummary[] Specialists =
     [
@@ -535,6 +655,28 @@ internal sealed class StubAgendaDirectoryPort : IAgendaDirectoryPort
 internal sealed class StubAgendaAccessControlPort : IAgendaAccessControlPort
 {
     public bool Unavailable { get; set; }
+    public HashSet<Guid> AuxNorteLinkedSpecialists { get; } = [TestFixtures.MendozaNorteId];
+
+    public Task<ClinicActorAuthority> ValidateAuxiliaryLinkAsync(
+        Guid tenantId,
+        Guid auxiliaryAccountId,
+        Guid specialistId,
+        CancellationToken cancellationToken = default)
+    {
+        if (Unavailable)
+        {
+            return Task.FromResult(ClinicActorAuthority.Unavailable);
+        }
+
+        if (tenantId == TestFixtures.NorteTenantId &&
+            auxiliaryAccountId == TestFixtures.AuxNorteId &&
+            AuxNorteLinkedSpecialists.Contains(specialistId))
+        {
+            return Task.FromResult(ClinicActorAuthority.Allowed);
+        }
+
+        return Task.FromResult(ClinicActorAuthority.Denied);
+    }
 
     public Task<AccessControlCheckResult> EvaluatePatientAccessAsync(
         Guid actorAccountId,

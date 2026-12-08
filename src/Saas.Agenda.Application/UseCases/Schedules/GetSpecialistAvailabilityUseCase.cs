@@ -70,12 +70,14 @@ public sealed class GetSpecialistAvailabilityUseCase(
         var specialistSchedule = await scheduleRepository.GetSpecialistScheduleAsync(tenantId, specialistId, cancellationToken);
         var clinicSchedule = await scheduleRepository.GetClinicScheduleAsync(tenantId, cancellationToken);
         var exceptionForDate = await scheduleRepository.GetSpecialistExceptionByDateAsync(tenantId, specialistId, parsedDate, cancellationToken);
+        var closureForDate = await scheduleRepository.GetClinicClosureByDateAsync(tenantId, parsedDate, cancellationToken);
 
         var effectiveDay = SchedulePolicy.ResolveEffectiveDaySchedule(
             parsedDate,
             specialistSchedule,
             clinicSchedule,
-            exceptionForDate);
+            exceptionForDate,
+            closureForDate);
 
         var (dayStartUtc, dayEndExclusiveUtc) = Gmt6Clock.ToUtcDayBounds(parsedDate, parsedDate);
         var activeDayAppointments = await appointmentRepository.ListActiveBySpecialistInRangeAsync(

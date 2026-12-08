@@ -64,6 +64,61 @@ internal sealed class GrpcAgendaDirectoryAdapter(
         }
     }
 
+    public async Task<ClinicActorAuthority> ValidateAuxiliaryLinkAsync(
+        Guid tenantId,
+        Guid auxiliaryAccountId,
+        Guid specialistId,
+        CancellationToken cancellationToken = default)
+    {
+        if (tenantId == Guid.Empty || auxiliaryAccountId == Guid.Empty || specialistId == Guid.Empty)
+        {
+            return ClinicActorAuthority.Denied;
+        }
+
+        var opts = optionsAccessor.Value;
+        var key = opts.ResolveInternalServiceKey();
+        if (opts.SimulateUnavailable || string.IsNullOrWhiteSpace(key))
+        {
+            return ClinicActorAuthority.Unavailable;
+        }
+
+        try
+        {
+            using var call = client.GetAccountAuthorizationContextAsync(new GetAccountAuthorizationContextRequest
+            {
+                TenantId = tenantId.ToString("D"),
+                AccountId = auxiliaryAccountId.ToString("D")
+            }, new Metadata { { "x-internal-service-key", key } },
+                DateTime.UtcNow.AddSeconds(Math.Clamp(opts.TimeoutSeconds, 1, 60)), cancellationToken);
+            var reply = await call.ResponseAsync;
+            if (!Guid.TryParseExact(reply.TenantId, "D", out var returnedTenant) || returnedTenant != tenantId ||
+                !Guid.TryParseExact(reply.AccountId, "D", out var returnedAccount) || returnedAccount != auxiliaryAccountId ||
+                !Enum.IsDefined(reply.Role) || reply.Role == OrganizationalRole.Unspecified)
+            {
+                return ClinicActorAuthority.Unavailable;
+            }
+
+            if (!reply.Active || reply.MustChangePassword || reply.Role != OrganizationalRole.Auxiliar)
+            {
+                return ClinicActorAuthority.Denied;
+            }
+
+            var isLinked = reply.LinkedSpecialistIds.Any(rawId =>
+                Guid.TryParseExact(rawId, "D", out var linkedId) && linkedId == specialistId);
+
+            return isLinked ? ClinicActorAuthority.Allowed : ClinicActorAuthority.Denied;
+        }
+        catch (RpcException ex) when (!cancellationToken.IsCancellationRequested && ex.StatusCode is StatusCode.NotFound or StatusCode.PermissionDenied)
+        {
+            return ClinicActorAuthority.Denied;
+        }
+        catch (RpcException ex) when (!cancellationToken.IsCancellationRequested)
+        {
+            logger.LogWarning("Identity auxiliary link check failed with {StatusCode}.", ex.StatusCode);
+            return ClinicActorAuthority.Unavailable;
+        }
+    }
+
     public async Task<SpecialistLookupResult> GetSpecialistAsync(
         Guid tenantId,
         Guid specialistId,

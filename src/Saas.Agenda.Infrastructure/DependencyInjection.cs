@@ -125,6 +125,9 @@ public static class DependencyInjection
 
         services.AddScoped<GetClinicScheduleUseCase>();
         services.AddScoped<UpdateClinicScheduleUseCase>();
+        services.AddScoped<ListClinicClosuresUseCase>();
+        services.AddScoped<CreateClinicClosureUseCase>();
+        services.AddScoped<DeleteClinicClosureUseCase>();
         services.AddScoped<GetSpecialistScheduleUseCase>();
         services.AddScoped<UpdateSpecialistScheduleUseCase>();
         services.AddScoped<UpsertSpecialistExceptionUseCase>();

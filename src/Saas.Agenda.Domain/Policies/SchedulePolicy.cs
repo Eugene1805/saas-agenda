@@ -168,12 +168,83 @@ public static class SchedulePolicy
             normalizedReason));
     }
 
+    public static Result<(DateOnly DateGmt6, string NormalizedReason)> ValidateClinicClosureInput(
+        string? dateGmt6,
+        string? reason,
+        DateOnly todayGmt6)
+    {
+        if (!Gmt6Clock.TryParseGmt6Date(dateGmt6, out var parsedDate))
+        {
+            return Result.Failure<(DateOnly, string)>(new DomainError(
+                "INVALID_DATE_FILTER",
+                "dateGmt6 debe tener formato yyyy-MM-dd en zona horaria GMT-6.",
+                400));
+        }
+
+        if (parsedDate < todayGmt6)
+        {
+            return Result.Failure<(DateOnly, string)>(new DomainError(
+                "PAST_SCHEDULE_NOT_ALLOWED",
+                "No se permiten cierres de clínica sobre fechas pasadas (GMT-6).",
+                400));
+        }
+
+        if (string.IsNullOrWhiteSpace(reason))
+        {
+            return Result.Failure<(DateOnly, string)>(new DomainError(
+                "INVALID_CLINIC_CLOSURE",
+                "Indica el motivo del cierre general de la clínica.",
+                400));
+        }
+
+        var normalizedReason = reason.Trim();
+        if (normalizedReason.Length > MaxExceptionReasonLength)
+        {
+            return Result.Failure<(DateOnly, string)>(new DomainError(
+                "INVALID_CLINIC_CLOSURE",
+                $"El motivo del cierre no puede exceder {MaxExceptionReasonLength} caracteres.",
+                400));
+        }
+
+        return Result.Success((parsedDate, normalizedReason));
+    }
+
+    public static DomainError BuildClinicClosureConflictError(
+        DateOnly dateGmt6,
+        int activeCount,
+        IReadOnlyList<string> sampleSlots)
+    {
+        var preview = string.Join("; ", sampleSlots.Take(3));
+        var suffix = sampleSlots.Count > 3 ? $" (+{sampleSlots.Count - 3} más)" : string.Empty;
+        return new DomainError(
+            "CLINIC_CLOSURE_CONFLICTS_WITH_APPOINTMENTS",
+            $"No es posible cerrar el {Gmt6Clock.FormatDateGmt6(dateGmt6)} porque hay {activeCount} cita(s) activa(s) programada(s): {preview}{suffix}. Reprograma o cancela esas citas desde Agenda antes de registrar el cierre.",
+            409,
+            new Dictionary<string, object?>
+            {
+                ["dateGmt6"] = Gmt6Clock.FormatDateGmt6(dateGmt6),
+                ["conflictingCount"] = activeCount,
+                ["conflictingSlotsGmt6"] = sampleSlots,
+            });
+    }
+
     public static EffectiveDaySchedule ResolveEffectiveDaySchedule(
         DateOnly dateGmt6,
         SpecialistSchedule? specialistSchedule,
         ClinicSchedule? clinicSchedule,
-        SpecialistScheduleException? exceptionForDate)
+        SpecialistScheduleException? exceptionForDate,
+        ClinicScheduleClosure? clinicClosureForDate = null)
     {
+        if (clinicClosureForDate is not null)
+        {
+            return new EffectiveDaySchedule(
+                dateGmt6,
+                ScheduleSource.CLINIC_CLOSURE,
+                true,
+                $"Cierre general de clínica: {clinicClosureForDate.Reason}",
+                []);
+        }
+
         if (exceptionForDate is not null)
         {
             if (exceptionForDate.IsUnavailable ||

@@ -53,6 +53,18 @@ public sealed class CreateAppointmentUseCase(
             return Result.Failure<AppointmentDto>(specialistCheck.Error);
         }
 
+        var auxLinkCheck = await AgendaUseCaseGuards.ValidateAuxiliaryLinkedToSpecialistAsync(
+            tenantId,
+            command.Actor,
+            command.SpecialistId,
+            directoryPort,
+            cancellationToken);
+
+        if (auxLinkCheck.IsFailure)
+        {
+            return Result.Failure<AppointmentDto>(auxLinkCheck.Error);
+        }
+
         var inputValidation = AppointmentPolicy.ValidateScheduleInput(
             command.ScheduledStartGmt6,
             command.DurationMinutes,
@@ -124,6 +136,14 @@ public sealed class CreateAppointmentUseCase(
             return Result.Failure<AppointmentDto>(new DomainError(
                 "SCHEDULE_CONFLICT",
                 "Conflicto concurrente de horario en GMT-6: otro usuario reservó el bloque del especialista.",
+                409));
+        }
+
+        if (writeOutcome == RepositoryWriteOutcome.ClinicClosed)
+        {
+            return Result.Failure<AppointmentDto>(new DomainError(
+                "OUTSIDE_WORKING_HOURS",
+                "No es posible programar la cita porque la clínica registró un cierre general para esa fecha.",
                 409));
         }
 

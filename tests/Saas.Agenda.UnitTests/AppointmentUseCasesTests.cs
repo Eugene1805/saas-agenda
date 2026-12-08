@@ -31,7 +31,7 @@ public sealed class AppointmentUseCasesTests
         new(_repo, _schedules, _platform, _directory, _access, _clock);
 
     private TransitionAppointmentStatusUseCase TransitionSut() =>
-        new(_repo, _platform, _access, _clock);
+        new(_repo, _platform, _directory, _access, _clock);
 
     private Appointment SeedAppointment(
         Guid? id = null,
@@ -78,9 +78,11 @@ public sealed class AppointmentUseCasesTests
             TestFixtures.SalazarNorteId,
             "2026-11-20T11:30:00-06:00",
             30,
-            "Primera valoración sin responsable principal (CU-18 A7)"));
-        Assert.True(unassigned.IsSuccess);
+            "Primera valoración sin responsable principal"));
+        Assert.True(unassigned.IsFailure);
+        Assert.Equal(403, unassigned.Error.HttpStatus);
 
+        _directory.AuxNorteLinkedSpecialists.Add(TestFixtures.SalazarNorteId);
         var exceptional = await sut.ExecuteAsync(new CreateAppointmentCommand(
             TestFixtures.AuxNorteActor,
             TestFixtures.Pat0104ExceptionalId,
@@ -89,6 +91,7 @@ public sealed class AppointmentUseCasesTests
             30,
             "Cita por permiso excepcional MANAGE_APPOINTMENTS"));
         Assert.True(exceptional.IsSuccess);
+        _directory.AuxNorteLinkedSpecialists.Remove(TestFixtures.SalazarNorteId);
     }
 
     [Fact]
@@ -97,7 +100,7 @@ public sealed class AppointmentUseCasesTests
         var sut = CreateSut();
 
         var pastCreate = await sut.ExecuteAsync(new CreateAppointmentCommand(
-            TestFixtures.AdminNorteActor,
+            TestFixtures.AuxNorteActor,
             TestFixtures.Pat0101Id,
             TestFixtures.MendozaNorteId,
             "2026-11-19T09:00:00-06:00",
@@ -108,7 +111,7 @@ public sealed class AppointmentUseCasesTests
         Assert.Equal(400, pastCreate.Error.HttpStatus);
 
         var lunchBreak = await sut.ExecuteAsync(new CreateAppointmentCommand(
-            TestFixtures.AdminNorteActor,
+            TestFixtures.AuxNorteActor,
             TestFixtures.Pat0101Id,
             TestFixtures.MendozaNorteId,
             "2026-11-20T15:15:00-06:00",
@@ -119,7 +122,7 @@ public sealed class AppointmentUseCasesTests
         Assert.Equal(409, lunchBreak.Error.HttpStatus);
 
         var sunday = await sut.ExecuteAsync(new CreateAppointmentCommand(
-            TestFixtures.AdminNorteActor,
+            TestFixtures.AuxNorteActor,
             TestFixtures.Pat0101Id,
             TestFixtures.MendozaNorteId,
             "2026-11-22T10:00:00-06:00",
@@ -130,7 +133,7 @@ public sealed class AppointmentUseCasesTests
 
         var apt = SeedAppointment(startGmt6: "2026-11-20T10:00:00-06:00");
         var pastReschedule = await RescheduleSut().ExecuteAsync(new RescheduleAppointmentCommand(
-            TestFixtures.AdminNorteActor,
+            TestFixtures.AuxNorteActor,
             apt.Id,
             "2026-11-18T10:00:00-06:00",
             30));
@@ -145,7 +148,7 @@ public sealed class AppointmentUseCasesTests
         _schedules.SpecialistSchedules.Clear();
 
         var result = await CreateSut().ExecuteAsync(new CreateAppointmentCommand(
-            TestFixtures.AdminNorteActor,
+            TestFixtures.AuxNorteActor,
             TestFixtures.Pat0101Id,
             TestFixtures.MendozaNorteId,
             "2026-11-20T10:00:00-06:00",
@@ -195,13 +198,39 @@ public sealed class AppointmentUseCasesTests
             "Intento SuperAdmin"));
         Assert.Equal(403, superResult.Error.HttpStatus);
         Assert.Equal("FORBIDDEN_AGENDA_ROLE", superResult.Error.Code);
+
+        var adminResult = await CreateSut().ExecuteAsync(new CreateAppointmentCommand(
+            TestFixtures.AdminNorteActor,
+            TestFixtures.Pat0101Id,
+            TestFixtures.MendozaNorteId,
+            "2026-11-20T12:00:00-06:00",
+            30,
+            "Intento AdminClinica"));
+        Assert.Equal(403, adminResult.Error.HttpStatus);
+        Assert.Equal("FORBIDDEN_AGENDA_ROLE", adminResult.Error.Code);
+    }
+
+    [Fact]
+    public async Task CreateAppointment_DeniesAuxiliaryWhenNotLinkedToTargetSpecialist()
+    {
+        // Pat0101 is in AuxNorte scope, but AuxNorte is NOT linked to SalazarNorteId
+        var unlinkedResult = await CreateSut().ExecuteAsync(new CreateAppointmentCommand(
+            TestFixtures.AuxNorteActor,
+            TestFixtures.Pat0101Id,
+            TestFixtures.SalazarNorteId,
+            "2026-11-20T12:00:00-06:00",
+            30,
+            "Especialista no vinculado al auxiliar"));
+        Assert.True(unlinkedResult.IsFailure);
+        Assert.Equal(403, unlinkedResult.Error.HttpStatus);
+        Assert.Equal("OUT_OF_AGENDA_SCOPE", unlinkedResult.Error.Code);
     }
 
     [Fact]
     public async Task CreateAppointment_RejectsInactiveOrCrossTenantSpecialist()
     {
         var inactive = await CreateSut().ExecuteAsync(new CreateAppointmentCommand(
-            TestFixtures.AdminNorteActor,
+            TestFixtures.AuxNorteActor,
             TestFixtures.Pat0101Id,
             TestFixtures.VegaInactiveNorteId,
             "2026-11-20T12:00:00-06:00",
@@ -212,7 +241,7 @@ public sealed class AppointmentUseCasesTests
         Assert.Equal(400, inactive.Error.HttpStatus);
 
         var crossTenant = await CreateSut().ExecuteAsync(new CreateAppointmentCommand(
-            TestFixtures.AdminNorteActor,
+            TestFixtures.AuxNorteActor,
             TestFixtures.Pat0101Id,
             TestFixtures.MendozaValleId,
             "2026-11-20T12:00:00-06:00",
@@ -228,8 +257,8 @@ public sealed class AppointmentUseCasesTests
         SeedAppointment(startGmt6: "2026-11-20T10:00:00-06:00", duration: 30);
 
         var overlap = await CreateSut().ExecuteAsync(new CreateAppointmentCommand(
-            TestFixtures.AdminNorteActor,
-            TestFixtures.Pat0102Id,
+            TestFixtures.AuxNorteActor,
+            TestFixtures.Pat0101Id,
             TestFixtures.MendozaNorteId,
             "2026-11-20T10:15:00-06:00",
             30,
@@ -240,8 +269,8 @@ public sealed class AppointmentUseCasesTests
 
         _repo.SimulateDbScheduleConflict = true;
         var dbRace = await CreateSut().ExecuteAsync(new CreateAppointmentCommand(
-            TestFixtures.AdminNorteActor,
-            TestFixtures.Pat0102Id,
+            TestFixtures.AuxNorteActor,
+            TestFixtures.Pat0101Id,
             TestFixtures.MendozaNorteId,
             "2026-11-20T16:30:00-06:00",
             30,
@@ -255,7 +284,7 @@ public sealed class AppointmentUseCasesTests
     public async Task CreateAppointment_FailsClosedWhenSuspendedOrDependenciesUnavailable()
     {
         var suspended = await CreateSut().ExecuteAsync(new CreateAppointmentCommand(
-            TestFixtures.AdminValleActor,
+            TestFixtures.AuxValleActor,
             TestFixtures.Pat0201ValleId,
             TestFixtures.MendozaValleId,
             "2026-11-20T10:00:00-06:00",
@@ -266,7 +295,7 @@ public sealed class AppointmentUseCasesTests
 
         _platform.Unavailable = true;
         var platformDown = await CreateSut().ExecuteAsync(new CreateAppointmentCommand(
-            TestFixtures.AdminNorteActor,
+            TestFixtures.AuxNorteActor,
             TestFixtures.Pat0101Id,
             TestFixtures.MendozaNorteId,
             "2026-11-20T10:00:00-06:00",
@@ -278,7 +307,7 @@ public sealed class AppointmentUseCasesTests
 
         _access.Unavailable = true;
         var accessDown = await CreateSut().ExecuteAsync(new CreateAppointmentCommand(
-            TestFixtures.AdminNorteActor,
+            TestFixtures.AuxNorteActor,
             TestFixtures.Pat0101Id,
             TestFixtures.MendozaNorteId,
             "2026-11-20T10:00:00-06:00",
@@ -290,7 +319,7 @@ public sealed class AppointmentUseCasesTests
 
         _directory.Unavailable = true;
         var dirDown = await CreateSut().ExecuteAsync(new CreateAppointmentCommand(
-            TestFixtures.AdminNorteActor,
+            TestFixtures.AuxNorteActor,
             TestFixtures.Pat0101Id,
             TestFixtures.MendozaNorteId,
             "2026-11-20T10:00:00-06:00",

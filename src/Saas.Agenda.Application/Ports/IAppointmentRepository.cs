@@ -7,6 +7,7 @@ public enum RepositoryWriteOutcome
 {
     Succeeded,
     ScheduleConflict,
+    ClinicClosed,
 }
 
 public sealed record AppointmentQueryFilter(
@@ -77,5 +78,6 @@ public interface IAppointmentRepository
     Task<RepositoryWriteOutcome> UpdateWithHistoryAsync(
         Appointment appointment,
         AppointmentHistoryEntry historyEntry,
+        bool checkClinicClosure = false,
         CancellationToken cancellationToken = default);
 }

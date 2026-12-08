@@ -160,7 +160,7 @@ public sealed class ScheduleUseCasesTests
         var upsertSut = new UpsertSpecialistExceptionUseCase(_schedules, _appointments, _platform, _directory, _clock);
         var deleteSut = new DeleteSpecialistExceptionUseCase(_schedules, _appointments, _platform, _directory, _clock);
         var createAptSut = new CreateAppointmentUseCase(_appointments, _schedules, _platform, _directory, _access, _clock);
-        var transitionSut = new TransitionAppointmentStatusUseCase(_appointments, _platform, _access, _clock);
+        var transitionSut = new TransitionAppointmentStatusUseCase(_appointments, _platform, _directory, _access, _clock);
 
         // Domingo 2026-11-22: Mendoza no trabaja ordinariamente, agregamos guardia especial 10:00-13:00
         var specialSunday = await upsertSut.ExecuteAsync(new UpsertSpecialistExceptionCommand(
@@ -174,7 +174,7 @@ public sealed class ScheduleUseCasesTests
         Assert.True(specialSunday.IsSuccess);
 
         var aptOnSunday = await createAptSut.ExecuteAsync(new CreateAppointmentCommand(
-            TestFixtures.AdminNorteActor,
+            TestFixtures.AuxNorteActor,
             TestFixtures.Pat0101Id,
             TestFixtures.MendozaNorteId,
             "2026-11-22T10:30:00-06:00",
@@ -201,7 +201,7 @@ public sealed class ScheduleUseCasesTests
 
         // Cancelar cita y ahora sí eliminar excepción funciona
         await transitionSut.ExecuteAsync(new TransitionAppointmentStatusCommand(
-            TestFixtures.AdminNorteActor,
+            TestFixtures.AuxNorteActor,
             aptOnSunday.Value.Id,
             "CANCELADA",
             "Reprogramada"));
@@ -230,5 +230,95 @@ public sealed class ScheduleUseCasesTests
         Assert.Contains(result.Value.AvailableSlots, s => s.StartTime == "10:30");
         Assert.DoesNotContain(result.Value.AvailableSlots, s => s.StartTime == "15:00");
         Assert.Contains(result.Value.AvailableSlots, s => s.StartTime == "16:00");
+    }
+
+    [Fact]
+    public async Task UpdateSpecialistSchedule_DeniesAdminClinica()
+    {
+        var sut = new UpdateSpecialistScheduleUseCase(_schedules, _appointments, _platform, _directory, _clock);
+        var result = await sut.ExecuteAsync(new UpdateSpecialistScheduleCommand(
+            TestFixtures.AdminNorteActor,
+            TestFixtures.MendozaNorteId,
+            UseClinicFallback: false,
+            [new ScheduleSlotInput("MONDAY", "09:00", "13:00")]));
+
+        Assert.True(result.IsFailure);
+        Assert.Equal(403, result.Error.HttpStatus);
+        Assert.Equal("FORBIDDEN_SCHEDULE_ROLE", result.Error.Code);
+    }
+
+    [Fact]
+    public async Task ClinicClosures_CreateListDelete_EnforcePermissionsConflictsAndPrecedence()
+    {
+        _schedules.LinkedAppointments = _appointments;
+        var createClosure = new CreateClinicClosureUseCase(_schedules, _platform, _clock);
+        var listClosures = new ListClinicClosuresUseCase(_schedules, _platform, _clock);
+        var deleteClosure = new DeleteClinicClosureUseCase(_schedules, _platform);
+        var availabilitySut = new GetSpecialistAvailabilityUseCase(_schedules, _appointments, _platform, _directory, _clock);
+        var upsertExceptionSut = new UpsertSpecialistExceptionUseCase(_schedules, _appointments, _platform, _directory, _clock);
+
+        // Solo AdminClinica puede crear cierres
+        var auxAttempt = await createClosure.ExecuteAsync(new CreateClinicClosureCommand(
+            TestFixtures.AuxNorteActor,
+            "2026-11-23",
+            "Día inhábil"));
+        Assert.Equal(403, auxAttempt.Error.HttpStatus);
+        Assert.Equal("FORBIDDEN_CLINIC_CLOSURE_ROLE", auxAttempt.Error.Code);
+
+        // Con cita activa en la fecha, el cierre es rechazado 409 con conteo e indicación
+        var activeApt = SeedFutureAppointment(TestFixtures.MendozaNorteId, "2026-11-23T10:00:00-06:00", 30);
+        var conflictResult = await createClosure.ExecuteAsync(new CreateClinicClosureCommand(
+            TestFixtures.AdminNorteActor,
+            "2026-11-23",
+            "Fumigación general"));
+        Assert.True(conflictResult.IsFailure);
+        Assert.Equal(409, conflictResult.Error.HttpStatus);
+        Assert.Equal("CLINIC_CLOSURE_CONFLICTS_WITH_APPOINTMENTS", conflictResult.Error.Code);
+
+        // Tras cancelar la cita, el cierre se registra correctamente
+        var transitionSut = new TransitionAppointmentStatusUseCase(_appointments, _platform, _directory, _access, _clock);
+        await transitionSut.ExecuteAsync(new TransitionAppointmentStatusCommand(
+            TestFixtures.AuxNorteActor,
+            activeApt.Id,
+            "CANCELADA",
+            "Reprogramada por cierre"));
+
+        var created = await createClosure.ExecuteAsync(new CreateClinicClosureCommand(
+            TestFixtures.AdminNorteActor,
+            "2026-11-23",
+            "Fumigación general"));
+        Assert.True(created.IsSuccess);
+
+        var listed = await listClosures.ExecuteAsync(TestFixtures.MendozaNorteActor);
+        Assert.True(listed.IsSuccess);
+        Assert.Single(listed.Value);
+
+        // El cierre bloquea disponibilidad de todos los especialistas
+        var avail = await availabilitySut.ExecuteAsync(TestFixtures.AuxNorteActor, TestFixtures.SalazarNorteId, "2026-11-23", 30);
+        Assert.True(avail.IsSuccess);
+        Assert.True(avail.Value.IsUnavailable);
+        Assert.Equal("CLINIC_CLOSURE", avail.Value.Source);
+        Assert.Empty(avail.Value.AvailableSlots);
+
+        // Especialista no puede habilitar guardia en fecha cerrada
+        var specialOnClosure = await upsertExceptionSut.ExecuteAsync(new UpsertSpecialistExceptionCommand(
+            TestFixtures.MendozaNorteActor,
+            TestFixtures.MendozaNorteId,
+            "2026-11-23",
+            IsUnavailable: false,
+            CustomStartTime: "10:00",
+            CustomEndTime: "12:00",
+            Reason: "Intento en día cerrado"));
+        Assert.Equal(409, specialOnClosure.Error.HttpStatus);
+        Assert.Equal("CLINIC_CLOSURE_CONFLICT", specialOnClosure.Error.Code);
+
+        // Retirar cierre restaura disponibilidad
+        var deleted = await deleteClosure.ExecuteAsync(new DeleteClinicClosureCommand(
+            TestFixtures.AdminNorteActor,
+            created.Value.Id));
+        Assert.True(deleted.IsSuccess);
+
+        var availAfter = await availabilitySut.ExecuteAsync(TestFixtures.AuxNorteActor, TestFixtures.SalazarNorteId, "2026-11-23", 30);
+        Assert.False(availAfter.Value.IsUnavailable);
     }
 }

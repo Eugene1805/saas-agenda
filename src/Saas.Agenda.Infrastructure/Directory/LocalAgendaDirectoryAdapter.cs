@@ -44,6 +44,28 @@ internal sealed class LocalAgendaDirectoryAdapter(
         },
     ];
 
+    public Task<ClinicActorAuthority> ValidateAuxiliaryLinkAsync(
+        Guid tenantId,
+        Guid auxiliaryAccountId,
+        Guid specialistId,
+        CancellationToken cancellationToken = default)
+    {
+        var opts = optionsAccessor.Value;
+        if (opts.SimulateUnavailable)
+        {
+            return Task.FromResult(ClinicActorAuthority.Unavailable);
+        }
+
+        if (opts.AuxiliaryLinks.TryGetValue(auxiliaryAccountId, out var linked))
+        {
+            return Task.FromResult(linked.Contains(specialistId)
+                ? ClinicActorAuthority.Allowed
+                : ClinicActorAuthority.Denied);
+        }
+
+        return Task.FromResult(ClinicActorAuthority.Allowed);
+    }
+
     public Task<SpecialistLookupResult> GetSpecialistAsync(
         Guid tenantId,
         Guid specialistId,

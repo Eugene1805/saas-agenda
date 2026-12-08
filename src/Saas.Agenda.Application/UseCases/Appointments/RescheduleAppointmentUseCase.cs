@@ -65,6 +65,18 @@ public sealed class RescheduleAppointmentUseCase(
             return Result.Failure<AppointmentDto>(specialistCheck.Error);
         }
 
+        var auxLinkCheck = await AgendaUseCaseGuards.ValidateAuxiliaryLinkedToSpecialistAsync(
+            tenantId,
+            command.Actor,
+            appointment.SpecialistId,
+            directoryPort,
+            cancellationToken);
+
+        if (auxLinkCheck.IsFailure)
+        {
+            return Result.Failure<AppointmentDto>(auxLinkCheck.Error);
+        }
+
         var canReschedule = AppointmentPolicy.ValidateCanReschedule(appointment);
         if (canReschedule.IsFailure)
         {
@@ -135,6 +147,7 @@ public sealed class RescheduleAppointmentUseCase(
         var writeOutcome = await appointmentRepository.UpdateWithHistoryAsync(
             appointment,
             historyEntry,
+            checkClinicClosure: true,
             cancellationToken);
 
         if (writeOutcome == RepositoryWriteOutcome.ScheduleConflict)
@@ -142,6 +155,14 @@ public sealed class RescheduleAppointmentUseCase(
             return Result.Failure<AppointmentDto>(new DomainError(
                 "SCHEDULE_CONFLICT",
                 "Conflicto concurrente de horario en GMT-6 al reprogramar la cita.",
+                409));
+        }
+
+        if (writeOutcome == RepositoryWriteOutcome.ClinicClosed)
+        {
+            return Result.Failure<AppointmentDto>(new DomainError(
+                "OUTSIDE_WORKING_HOURS",
+                "No es posible reprogramar la cita porque la clínica registró un cierre general para esa fecha.",
                 409));
         }
 

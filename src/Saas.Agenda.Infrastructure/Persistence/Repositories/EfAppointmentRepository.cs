@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Npgsql;
 using Saas.Agenda.Application.Ports;
+using Saas.Agenda.Domain.Common;
 using Saas.Agenda.Domain.Entities;
 using Saas.Agenda.Domain.ValueObjects;
 using Saas.Agenda.Infrastructure.Persistence.Tenancy;
@@ -289,10 +290,31 @@ internal sealed class EfAppointmentRepository(
         return TenantPersistenceHelper.ExecuteAsync(
             contextAccessor,
             appointment.TenantId,
-            async dbContext =>
+            dbContext =>
             {
-                dbContext.Appointments.Add(appointment);
-                return await SaveCheckingOverlapAsync(dbContext, cancellationToken);
+                var (dateGmt6, _) = Gmt6Clock.ToGmt6DateAndTime(appointment.ScheduledStartUtc);
+                return TenantDateAdvisoryLock.ExecuteWithLockAsync(
+                    dbContext,
+                    appointment.TenantId,
+                    dateGmt6,
+                    async () =>
+                    {
+                        var isClosed = await dbContext.ClinicScheduleClosures
+                            .AsNoTracking()
+                            .AnyAsync(
+                                c => c.TenantId == appointment.TenantId && c.DateGmt6 == dateGmt6,
+                                cancellationToken);
+
+                        if (isClosed)
+                        {
+                            return (RepositoryWriteOutcome.ClinicClosed, false);
+                        }
+
+                        dbContext.Appointments.Add(appointment);
+                        var outcome = await SaveCheckingOverlapAsync(dbContext, cancellationToken);
+                        return (outcome, outcome == RepositoryWriteOutcome.Succeeded);
+                    },
+                    cancellationToken);
             },
             cancellationToken);
     }
@@ -300,6 +322,7 @@ internal sealed class EfAppointmentRepository(
     public Task<RepositoryWriteOutcome> UpdateWithHistoryAsync(
         Appointment appointment,
         AppointmentHistoryEntry historyEntry,
+        bool checkClinicClosure = false,
         CancellationToken cancellationToken = default)
     {
         return TenantPersistenceHelper.ExecuteAsync(
@@ -307,8 +330,36 @@ internal sealed class EfAppointmentRepository(
             appointment.TenantId,
             async dbContext =>
             {
-                dbContext.AppointmentHistory.Add(historyEntry);
-                return await SaveCheckingOverlapAsync(dbContext, cancellationToken);
+                if (!checkClinicClosure)
+                {
+                    dbContext.AppointmentHistory.Add(historyEntry);
+                    return await SaveCheckingOverlapAsync(dbContext, cancellationToken);
+                }
+
+                var (dateGmt6, _) = Gmt6Clock.ToGmt6DateAndTime(appointment.ScheduledStartUtc);
+                return await TenantDateAdvisoryLock.ExecuteWithLockAsync(
+                    dbContext,
+                    appointment.TenantId,
+                    dateGmt6,
+                    async () =>
+                    {
+                        var isClosed = await dbContext.ClinicScheduleClosures
+                            .AsNoTracking()
+                            .AnyAsync(
+                                c => c.TenantId == appointment.TenantId && c.DateGmt6 == dateGmt6,
+                                cancellationToken);
+
+                        if (isClosed)
+                        {
+                            dbContext.ChangeTracker.Clear();
+                            return (RepositoryWriteOutcome.ClinicClosed, false);
+                        }
+
+                        dbContext.AppointmentHistory.Add(historyEntry);
+                        var outcome = await SaveCheckingOverlapAsync(dbContext, cancellationToken);
+                        return (outcome, outcome == RepositoryWriteOutcome.Succeeded);
+                    },
+                    cancellationToken);
             },
             cancellationToken);
     }

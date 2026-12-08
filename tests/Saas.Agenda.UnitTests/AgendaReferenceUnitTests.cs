@@ -562,7 +562,7 @@ public sealed class AgendaReferenceUnitTests
             throw new NotSupportedException();
         public Task<RepositoryWriteOutcome> AddAsync(Appointment appointment, AppointmentHistoryEntry initialHistory, CancellationToken cancellationToken = default) =>
             throw new NotSupportedException();
-        public Task<RepositoryWriteOutcome> UpdateWithHistoryAsync(Appointment appointment, AppointmentHistoryEntry historyEntry, CancellationToken cancellationToken = default) =>
+        public Task<RepositoryWriteOutcome> UpdateWithHistoryAsync(Appointment appointment, AppointmentHistoryEntry historyEntry, bool checkClinicClosure = false, CancellationToken cancellationToken = default) =>
             throw new NotSupportedException();
     }
 

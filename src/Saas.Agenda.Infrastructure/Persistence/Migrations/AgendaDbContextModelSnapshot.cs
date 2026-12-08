@@ -196,6 +196,49 @@ namespace Saas.Agenda.Infrastructure.Persistence.Migrations
                     b.ToTable("clinic_schedules", "agenda");
                 });
 
+            modelBuilder.Entity("Saas.Agenda.Domain.Entities.ClinicScheduleClosure", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateOnly>("DateGmt6")
+                        .HasColumnType("date")
+                        .HasColumnName("date_gmt6");
+
+                    b.Property<string>("Reason")
+                        .IsRequired()
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)")
+                        .HasColumnName("reason");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<DateTimeOffset>("UpdatedAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at_utc");
+
+                    b.Property<Guid>("UpdatedByAccountId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("updated_by_account_id");
+
+                    b.Property<string>("UpdatedByName")
+                        .IsRequired()
+                        .HasMaxLength(160)
+                        .HasColumnType("character varying(160)")
+                        .HasColumnName("updated_by_name");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("TenantId", "DateGmt6")
+                        .IsUnique()
+                        .HasDatabaseName("ux_clinic_schedule_closures_tenant_date");
+
+                    b.ToTable("clinic_schedule_closures", "agenda");
+                });
+
             modelBuilder.Entity("Saas.Agenda.Domain.Entities.ClinicScheduleSlot", b =>
                 {
                     b.Property<Guid>("Id")

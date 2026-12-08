@@ -6,6 +6,7 @@ public enum ScheduleSource
     SPECIALIST_SCHEDULE,
     CLINIC_FALLBACK,
     UNCONFIGURED,
+    CLINIC_CLOSURE,
 }
 
 public sealed record EffectiveDaySchedule(

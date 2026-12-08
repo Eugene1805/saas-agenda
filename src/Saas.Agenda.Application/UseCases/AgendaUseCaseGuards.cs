@@ -27,11 +27,11 @@ internal static class AgendaUseCaseGuards
                 403));
         }
 
-        if (requireWriteRole && actor.Role is not (OrgRole.ADMIN_CLINICA or OrgRole.AUXILIAR))
+        if (requireWriteRole && actor.Role != OrgRole.AUXILIAR)
         {
             return Result.Failure<Guid>(new DomainError(
                 "FORBIDDEN_AGENDA_ROLE",
-                "Solo AdminClinica o personal auxiliar autorizado programan o modifican citas internas (CU-18).",
+                "Solo personal auxiliar autorizado programa o modifica citas internas.",
                 403));
         }
 
@@ -70,15 +70,15 @@ internal static class AgendaUseCaseGuards
             return Result.Failure<Guid>(tenantCheck.Error);
         }
 
-        if (actor.Role == OrgRole.AUXILIAR)
+        if (actor.Role != OrgRole.ESPECIALISTA)
         {
             return Result.Failure<Guid>(new DomainError(
                 "FORBIDDEN_SCHEDULE_ROLE",
-                "Solo AdminClinica o el propio especialista pueden modificar horarios laborales o excepciones.",
+                "Solo cada especialista puede configurar su propia disponibilidad y excepciones.",
                 403));
         }
 
-        if (actor.Role == OrgRole.ESPECIALISTA && actor.AccountId != specialistId)
+        if (actor.AccountId != specialistId)
         {
             return Result.Failure<Guid>(new DomainError(
                 "FORBIDDEN_SCHEDULE_SCOPE",
@@ -203,6 +203,43 @@ internal static class AgendaUseCaseGuards
         return Result.Success();
     }
 
+    public static async Task<Result> ValidateAuxiliaryLinkedToSpecialistAsync(
+        Guid tenantId,
+        AgendaActorContext actor,
+        Guid specialistId,
+        IAgendaDirectoryPort directoryPort,
+        CancellationToken cancellationToken)
+    {
+        if (actor.Role != OrgRole.AUXILIAR)
+        {
+            return Result.Success();
+        }
+
+        var authority = await directoryPort.ValidateAuxiliaryLinkAsync(
+            tenantId,
+            actor.AccountId,
+            specialistId,
+            cancellationToken);
+
+        if (authority == ClinicActorAuthority.Unavailable)
+        {
+            return Result.Failure(new DomainError(
+                "DIRECTORY_UNAVAILABLE",
+                "No fue posible verificar tus vínculos con especialistas en el directorio.",
+                503));
+        }
+
+        if (authority == ClinicActorAuthority.Denied)
+        {
+            return Result.Failure(new DomainError(
+                "OUT_OF_AGENDA_SCOPE",
+                "Solo puedes gestionar citas de especialistas a los que estás vinculado activamente.",
+                403));
+        }
+
+        return Result.Success();
+    }
+
     public static async Task<Result> ValidateActiveSpecialistAsync(
         Guid tenantId,
         Guid specialistId,
@@ -270,12 +307,14 @@ internal static class AgendaUseCaseGuards
         var specialistSchedule = await scheduleRepository.GetSpecialistScheduleAsync(tenantId, specialistId, cancellationToken);
         var clinicSchedule = await scheduleRepository.GetClinicScheduleAsync(tenantId, cancellationToken);
         var exceptionForDate = await scheduleRepository.GetSpecialistExceptionByDateAsync(tenantId, specialistId, startDate, cancellationToken);
+        var closureForDate = await scheduleRepository.GetClinicClosureByDateAsync(tenantId, startDate, cancellationToken);
 
         var effectiveDay = SchedulePolicy.ResolveEffectiveDaySchedule(
             startDate,
             specialistSchedule,
             clinicSchedule,
-            exceptionForDate);
+            exceptionForDate,
+            closureForDate);
 
         return SchedulePolicy.ValidateAppointmentFitsSchedule(startUtc, endUtc, effectiveDay);
     }

@@ -18,6 +18,13 @@ public interface IAgendaDirectoryPort
     Task<ClinicActorAuthority> ValidateActorAsync(AgendaActorContext actor, CancellationToken cancellationToken) =>
         Task.FromResult(ClinicActorAuthority.Allowed);
 
+    Task<ClinicActorAuthority> ValidateAuxiliaryLinkAsync(
+        Guid tenantId,
+        Guid auxiliaryAccountId,
+        Guid specialistId,
+        CancellationToken cancellationToken = default) =>
+        Task.FromResult(ClinicActorAuthority.Allowed);
+
     Task<SpecialistLookupResult> GetSpecialistAsync(
         Guid tenantId,
         Guid specialistId,

@@ -13,6 +13,7 @@ public sealed class AgendaDbContext(DbContextOptions<AgendaDbContext> options)
     public DbSet<SpecialistSchedule> SpecialistSchedules => Set<SpecialistSchedule>();
     public DbSet<SpecialistScheduleSlot> SpecialistScheduleSlots => Set<SpecialistScheduleSlot>();
     public DbSet<SpecialistScheduleException> SpecialistScheduleExceptions => Set<SpecialistScheduleException>();
+    public DbSet<ClinicScheduleClosure> ClinicScheduleClosures => Set<ClinicScheduleClosure>();
     public DbSet<TenantMetadataRow> TenantMetadata => Set<TenantMetadataRow>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)

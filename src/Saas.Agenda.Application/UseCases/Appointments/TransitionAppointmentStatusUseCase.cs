@@ -7,6 +7,7 @@ namespace Saas.Agenda.Application.UseCases.Appointments;
 public sealed class TransitionAppointmentStatusUseCase(
     IAppointmentRepository appointmentRepository,
     ITenantAccessStatePort tenantAccessStatePort,
+    IAgendaDirectoryPort directoryPort,
     IAgendaAccessControlPort accessControlPort,
     IClockPort clock)
 {
@@ -52,6 +53,18 @@ public sealed class TransitionAppointmentStatusUseCase(
             return Result.Failure<AppointmentDto>(accessCheck.Error);
         }
 
+        var auxLinkCheck = await AgendaUseCaseGuards.ValidateAuxiliaryLinkedToSpecialistAsync(
+            tenantId,
+            command.Actor,
+            appointment.SpecialistId,
+            directoryPort,
+            cancellationToken);
+
+        if (auxLinkCheck.IsFailure)
+        {
+            return Result.Failure<AppointmentDto>(auxLinkCheck.Error);
+        }
+
         var statusParse = AgendaUseCaseGuards.ParseAppointmentStatus(command.NextStatus);
         if (statusParse.IsFailure)
         {
@@ -81,6 +94,7 @@ public sealed class TransitionAppointmentStatusUseCase(
         await appointmentRepository.UpdateWithHistoryAsync(
             appointment,
             historyEntry,
+            checkClinicClosure: false,
             cancellationToken);
 
         return Result.Success(AppointmentMapper.ToDto(appointment));

@@ -23,6 +23,7 @@ public sealed class DirectoryOptions
     public int TimeoutSeconds { get; init; } = 3;
     public bool SimulateUnavailable { get; init; }
     public List<SpecialistSeedEntry> Specialists { get; init; } = [];
+    public Dictionary<Guid, List<Guid>> AuxiliaryLinks { get; init; } = [];
 
     public string ResolveInternalServiceKey()
     {

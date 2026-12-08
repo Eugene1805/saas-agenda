@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using Saas.Agenda.Application.Ports;
 using Saas.Agenda.Domain.Entities;
+using Saas.Agenda.Domain.ValueObjects;
 using Saas.Agenda.Infrastructure.Persistence.Tenancy;
 
 namespace Saas.Agenda.Infrastructure.Persistence.Repositories;
@@ -233,6 +234,133 @@ internal sealed class EfScheduleRepository(TenantAgendaDbContextAccessor context
             async dbContext =>
             {
                 dbContext.SpecialistScheduleExceptions.Remove(exception);
+                await dbContext.SaveChangesAsync(cancellationToken);
+                dbContext.ChangeTracker.Clear();
+            },
+            cancellationToken);
+    }
+
+    public Task<IReadOnlyList<ClinicScheduleClosure>> ListClinicClosuresAsync(
+        Guid tenantId,
+        DateOnly? fromDateGmt6 = null,
+        CancellationToken cancellationToken = default)
+    {
+        return TenantPersistenceHelper.ExecuteAsync<IReadOnlyList<ClinicScheduleClosure>>(
+            contextAccessor,
+            tenantId,
+            async dbContext =>
+            {
+                var query = dbContext.ClinicScheduleClosures
+                    .AsNoTracking()
+                    .Where(c => c.TenantId == tenantId);
+
+                if (fromDateGmt6 is DateOnly fromDate)
+                {
+                    query = query.Where(c => c.DateGmt6 >= fromDate);
+                }
+
+                return await query
+                    .OrderBy(c => c.DateGmt6)
+                    .ToListAsync(cancellationToken);
+            },
+            cancellationToken);
+    }
+
+    public Task<ClinicScheduleClosure?> GetClinicClosureByDateAsync(
+        Guid tenantId,
+        DateOnly dateGmt6,
+        CancellationToken cancellationToken = default)
+    {
+        return TenantPersistenceHelper.ExecuteAsync(
+            contextAccessor,
+            tenantId,
+            dbContext => dbContext.ClinicScheduleClosures
+                .AsNoTracking()
+                .FirstOrDefaultAsync(
+                    c => c.TenantId == tenantId && c.DateGmt6 == dateGmt6,
+                    cancellationToken),
+            cancellationToken);
+    }
+
+    public Task<ClinicScheduleClosure?> GetClinicClosureByIdAsync(
+        Guid tenantId,
+        Guid closureId,
+        CancellationToken cancellationToken = default)
+    {
+        return TenantPersistenceHelper.ExecuteAsync(
+            contextAccessor,
+            tenantId,
+            dbContext => dbContext.ClinicScheduleClosures
+                .AsNoTracking()
+                .FirstOrDefaultAsync(
+                    c => c.TenantId == tenantId && c.Id == closureId,
+                    cancellationToken),
+            cancellationToken);
+    }
+
+    public Task<ClinicClosureWriteResult> TryAddClinicClosureAsync(
+        ClinicScheduleClosure closure,
+        DateTimeOffset dayStartUtc,
+        DateTimeOffset dayEndExclusiveUtc,
+        CancellationToken cancellationToken = default)
+    {
+        return TenantPersistenceHelper.ExecuteAsync(
+            contextAccessor,
+            closure.TenantId,
+            dbContext => TenantDateAdvisoryLock.ExecuteWithLockAsync(
+                dbContext,
+                closure.TenantId,
+                closure.DateGmt6,
+                async () =>
+                {
+                    var exists = await dbContext.ClinicScheduleClosures
+                        .AsNoTracking()
+                        .AnyAsync(
+                            c => c.TenantId == closure.TenantId && c.DateGmt6 == closure.DateGmt6,
+                            cancellationToken);
+
+                    if (exists)
+                    {
+                        return (ClinicClosureWriteResult.Duplicate(), false);
+                    }
+
+                    var normalizedStart = dayStartUtc.ToUniversalTime();
+                    var normalizedEnd = dayEndExclusiveUtc.ToUniversalTime();
+                    var conflicts = await dbContext.Appointments
+                        .AsNoTracking()
+                        .Where(a =>
+                            a.TenantId == closure.TenantId &&
+                            a.Status != AppointmentStatus.CANCELADA &&
+                            a.Status != AppointmentStatus.NO_ASISTIO &&
+                            a.ScheduledStartUtc < normalizedEnd &&
+                            a.ScheduledEndUtc > normalizedStart)
+                        .OrderBy(a => a.ScheduledStartUtc)
+                        .ToListAsync(cancellationToken);
+
+                    if (conflicts.Count > 0)
+                    {
+                        return (ClinicClosureWriteResult.HasConflicts(conflicts), false);
+                    }
+
+                    dbContext.ClinicScheduleClosures.Add(closure);
+                    await dbContext.SaveChangesAsync(cancellationToken);
+                    dbContext.ChangeTracker.Clear();
+                    return (ClinicClosureWriteResult.Created(), true);
+                },
+                cancellationToken),
+            cancellationToken);
+    }
+
+    public Task DeleteClinicClosureAsync(
+        ClinicScheduleClosure closure,
+        CancellationToken cancellationToken = default)
+    {
+        return TenantPersistenceHelper.ExecuteAsync(
+            contextAccessor,
+            closure.TenantId,
+            async dbContext =>
+            {
+                dbContext.ClinicScheduleClosures.Remove(closure);
                 await dbContext.SaveChangesAsync(cancellationToken);
                 dbContext.ChangeTracker.Clear();
             },
