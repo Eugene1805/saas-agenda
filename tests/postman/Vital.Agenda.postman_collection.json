@@ -305,7 +305,7 @@
       "request": {
         "method": "POST",
         "header": [
-          { "key": "Authorization", "value": "Bearer {{adminNorteToken}}" },
+          { "key": "Authorization", "value": "Bearer {{auxNorteToken}}" },
           { "key": "Content-Type", "value": "application/json" }
         ],
         "body": {
@@ -334,7 +334,7 @@
       "request": {
         "method": "POST",
         "header": [
-          { "key": "Authorization", "value": "Bearer {{adminNorteToken}}" },
+          { "key": "Authorization", "value": "Bearer {{auxNorteToken}}" },
           { "key": "Content-Type", "value": "application/json" }
         ],
         "body": {
@@ -363,7 +363,7 @@
       "request": {
         "method": "POST",
         "header": [
-          { "key": "Authorization", "value": "Bearer {{adminNorteToken}}" },
+          { "key": "Authorization", "value": "Bearer {{auxNorteToken}}" },
           { "key": "Content-Type", "value": "application/json" }
         ],
         "body": {
