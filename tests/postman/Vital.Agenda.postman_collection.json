@@ -368,7 +368,7 @@
         ],
         "body": {
           "mode": "raw",
-          "raw": "{\n  \"patientId\": \"30000000-0000-0000-0000-000000000102\",\n  \"specialistId\": \"20000000-0000-0000-0000-000000000003\",\n  \"scheduledStartGmt6\": \"{{nextMondayDate}}T10:15:00-06:00\",\n  \"durationMinutes\": 30,\n  \"reason\": \"Empalme contra cita semilla\"\n}"
+          "raw": "{\n  \"patientId\": \"30000000-0000-0000-0000-000000000101\",\n  \"specialistId\": \"20000000-0000-0000-0000-000000000003\",\n  \"scheduledStartGmt6\": \"{{nextMondayDate}}T10:15:00-06:00\",\n  \"durationMinutes\": 30,\n  \"reason\": \"Empalme contra cita semilla\"\n}"
         },
         "url": "{{baseUrl}}/v1/appointments"
       }
