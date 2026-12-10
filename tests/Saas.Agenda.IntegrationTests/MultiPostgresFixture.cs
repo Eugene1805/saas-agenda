@@ -15,6 +15,8 @@ public sealed class MultiPostgresFixture : IAsyncLifetime
     public static readonly Guid AdminAId = Guid.Parse("20000000-0000-0000-0000-000000000a01");
     public static readonly Guid AdminBId = Guid.Parse("20000000-0000-0000-0000-000000000b01");
     public static readonly Guid AdminUnconfiguredId = Guid.Parse("20000000-0000-0000-0000-000000000c01");
+    public static readonly Guid AuxAId = Guid.Parse("20000000-0000-0000-0000-000000000a02");
+    public static readonly Guid AuxBId = Guid.Parse("20000000-0000-0000-0000-000000000b02");
 
     // Mismo SpecialistId lógico probado en dos clínicas independientes para demostrar aislamiento de GiST y horarios.
     public static readonly Guid SharedSpecialistId = Guid.Parse("20000000-0000-0000-0000-000000000099");
@@ -116,6 +118,14 @@ public sealed class MultiPostgresFixture : IAsyncLifetime
 
                 ["AccessControl:Patients:2:PatientId"] = PatCId.ToString(),
                 ["AccessControl:Patients:2:TenantId"] = ClinicUnconfiguredId.ToString(),
+
+                ["AccessControl:AuxiliaryLinks:0:AuxiliaryAccountId"] = AuxAId.ToString(),
+                ["AccessControl:AuxiliaryLinks:0:TenantId"] = ClinicAId.ToString(),
+                ["AccessControl:AuxiliaryLinks:0:LinkedSpecialistIds:0"] = SharedSpecialistId.ToString(),
+
+                ["AccessControl:AuxiliaryLinks:1:AuxiliaryAccountId"] = AuxBId.ToString(),
+                ["AccessControl:AuxiliaryLinks:1:TenantId"] = ClinicBId.ToString(),
+                ["AccessControl:AuxiliaryLinks:1:LinkedSpecialistIds:0"] = SharedSpecialistId.ToString(),
             };
 
             foreach (var kv in settings)

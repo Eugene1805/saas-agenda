@@ -23,8 +23,8 @@ public sealed class MultiTenantIsolationIntegrationTests(MultiPostgresFixture fi
         var adminAToken = SignJwt(MultiPostgresFixture.AdminAId, MultiPostgresFixture.ClinicAId, "ADMIN_CLINICA", "Admin Alfa", "admin@alfa.demo");
         var adminBToken = SignJwt(MultiPostgresFixture.AdminBId, MultiPostgresFixture.ClinicBId, "ADMIN_CLINICA", "Admin Beta", "admin@beta.demo");
         var specialistAToken = SignJwt(MultiPostgresFixture.SharedSpecialistId, MultiPostgresFixture.ClinicAId, "ESPECIALISTA", "Dra. Alfa Especialista", "esp@alfa.demo");
-        var auxAToken = SignJwt(Guid.Parse("20000000-0000-0000-0000-000000000a02"), MultiPostgresFixture.ClinicAId, "AUXILIAR", "Aux Alfa", "aux@alfa.demo");
-        var auxBToken = SignJwt(Guid.Parse("20000000-0000-0000-0000-000000000b02"), MultiPostgresFixture.ClinicBId, "AUXILIAR", "Aux Beta", "aux@beta.demo");
+        var auxAToken = SignJwt(MultiPostgresFixture.AuxAId, MultiPostgresFixture.ClinicAId, "AUXILIAR", "Aux Alfa", "aux@alfa.demo");
+        var auxBToken = SignJwt(MultiPostgresFixture.AuxBId, MultiPostgresFixture.ClinicBId, "AUXILIAR", "Aux Beta", "aux@beta.demo");
         var superAdminToken = SignJwt(MultiPostgresFixture.SuperAdminId, null, "SUPER_ADMIN", "Operador SaaS", "super@vital.demo");
 
         // 1. Configurar horario base de lunes en ambas clínicas por separado.

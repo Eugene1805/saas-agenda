@@ -96,8 +96,8 @@ public sealed class PlatformAgendaMetricsIntegrationTests(MultiPostgresFixture f
         var adminAToken = MintJwt(MultiPostgresFixture.AdminAId, "ADMIN_CLINICA", MultiPostgresFixture.ClinicAId);
         var specialistAToken = MintJwt(MultiPostgresFixture.SharedSpecialistId, "ESPECIALISTA", MultiPostgresFixture.ClinicAId);
         var specialistBToken = MintJwt(MultiPostgresFixture.SharedSpecialistId, "ESPECIALISTA", MultiPostgresFixture.ClinicBId);
-        var auxAToken = MintJwt(Guid.Parse("20000000-0000-0000-0000-000000000a02"), "AUXILIAR", MultiPostgresFixture.ClinicAId);
-        var auxBToken = MintJwt(Guid.Parse("20000000-0000-0000-0000-000000000b02"), "AUXILIAR", MultiPostgresFixture.ClinicBId);
+        var auxAToken = MintJwt(MultiPostgresFixture.AuxAId, "AUXILIAR", MultiPostgresFixture.ClinicAId);
+        var auxBToken = MintJwt(MultiPostgresFixture.AuxBId, "AUXILIAR", MultiPostgresFixture.ClinicBId);
 
         // Configure schedules for ClinicA and ClinicB on Mondays (and ClinicB uses fallback or same Monday)
         using (await SendJsonAsync(client, HttpMethod.Put, $"/v1/schedules/specialists/{MultiPostgresFixture.SharedSpecialistId}", specialistAToken, new
