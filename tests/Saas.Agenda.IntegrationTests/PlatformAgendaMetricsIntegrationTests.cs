@@ -94,15 +94,18 @@ public sealed class PlatformAgendaMetricsIntegrationTests(MultiPostgresFixture f
 
         var superToken = MintJwt(MultiPostgresFixture.SuperAdminId, "SUPER_ADMIN", null);
         var adminAToken = MintJwt(MultiPostgresFixture.AdminAId, "ADMIN_CLINICA", MultiPostgresFixture.ClinicAId);
-        var adminBToken = MintJwt(MultiPostgresFixture.AdminBId, "ADMIN_CLINICA", MultiPostgresFixture.ClinicBId);
+        var specialistAToken = MintJwt(MultiPostgresFixture.SharedSpecialistId, "ESPECIALISTA", MultiPostgresFixture.ClinicAId);
+        var specialistBToken = MintJwt(MultiPostgresFixture.SharedSpecialistId, "ESPECIALISTA", MultiPostgresFixture.ClinicBId);
+        var auxAToken = MintJwt(MultiPostgresFixture.AuxAId, "AUXILIAR", MultiPostgresFixture.ClinicAId);
+        var auxBToken = MintJwt(MultiPostgresFixture.AuxBId, "AUXILIAR", MultiPostgresFixture.ClinicBId);
 
         // Configure schedules for ClinicA and ClinicB on Mondays (and ClinicB uses fallback or same Monday)
-        using (await SendJsonAsync(client, HttpMethod.Put, $"/v1/schedules/specialists/{MultiPostgresFixture.SharedSpecialistId}", adminAToken, new
+        using (await SendJsonAsync(client, HttpMethod.Put, $"/v1/schedules/specialists/{MultiPostgresFixture.SharedSpecialistId}", specialistAToken, new
         {
             useClinicFallback = false,
             slots = new[] { new { dayOfWeek = "MONDAY", startTime = "08:00", endTime = "18:00" } },
         })) { }
-        using (await SendJsonAsync(client, HttpMethod.Put, $"/v1/schedules/specialists/{MultiPostgresFixture.SharedSpecialistId}", adminBToken, new
+        using (await SendJsonAsync(client, HttpMethod.Put, $"/v1/schedules/specialists/{MultiPostgresFixture.SharedSpecialistId}", specialistBToken, new
         {
             useClinicFallback = false,
             slots = new[] { new { dayOfWeek = "MONDAY", startTime = "08:00", endTime = "18:00" } },
@@ -122,7 +125,7 @@ public sealed class PlatformAgendaMetricsIntegrationTests(MultiPostgresFixture f
 
         // Create 2 appointments in ClinicA on monday1 and confirm one
         string aptA1Id;
-        using (var createdA1 = await SendJsonAsync(client, HttpMethod.Post, "/v1/appointments", adminAToken, new
+        using (var createdA1 = await SendJsonAsync(client, HttpMethod.Post, "/v1/appointments", auxAToken, new
         {
             patientId = MultiPostgresFixture.PatAId,
             specialistId = MultiPostgresFixture.SharedSpecialistId,
@@ -134,9 +137,9 @@ public sealed class PlatformAgendaMetricsIntegrationTests(MultiPostgresFixture f
             aptA1Id = createdA1.RootElement.GetProperty("id").GetString()!;
         }
 
-        using (await SendJsonAsync(client, HttpMethod.Patch, $"/v1/appointments/{aptA1Id}/status", adminAToken, new { nextStatus = "CONFIRMADA" })) { }
+        using (await SendJsonAsync(client, HttpMethod.Patch, $"/v1/appointments/{aptA1Id}/status", auxAToken, new { nextStatus = "CONFIRMADA" })) { }
 
-        using (await SendJsonAsync(client, HttpMethod.Post, "/v1/appointments", adminAToken, new
+        using (await SendJsonAsync(client, HttpMethod.Post, "/v1/appointments", auxAToken, new
         {
             patientId = MultiPostgresFixture.PatAId,
             specialistId = MultiPostgresFixture.SharedSpecialistId,
@@ -146,7 +149,7 @@ public sealed class PlatformAgendaMetricsIntegrationTests(MultiPostgresFixture f
         })) { }
 
         // Create 1 appointment in ClinicB on monday2
-        using (await SendJsonAsync(client, HttpMethod.Post, "/v1/appointments", adminBToken, new
+        using (await SendJsonAsync(client, HttpMethod.Post, "/v1/appointments", auxBToken, new
         {
             patientId = MultiPostgresFixture.PatBId,
             specialistId = MultiPostgresFixture.SharedSpecialistId,

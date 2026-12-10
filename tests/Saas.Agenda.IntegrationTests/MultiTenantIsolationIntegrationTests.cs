@@ -22,6 +22,9 @@ public sealed class MultiTenantIsolationIntegrationTests(MultiPostgresFixture fi
 
         var adminAToken = SignJwt(MultiPostgresFixture.AdminAId, MultiPostgresFixture.ClinicAId, "ADMIN_CLINICA", "Admin Alfa", "admin@alfa.demo");
         var adminBToken = SignJwt(MultiPostgresFixture.AdminBId, MultiPostgresFixture.ClinicBId, "ADMIN_CLINICA", "Admin Beta", "admin@beta.demo");
+        var specialistAToken = SignJwt(MultiPostgresFixture.SharedSpecialistId, MultiPostgresFixture.ClinicAId, "ESPECIALISTA", "Dra. Alfa Especialista", "esp@alfa.demo");
+        var auxAToken = SignJwt(MultiPostgresFixture.AuxAId, MultiPostgresFixture.ClinicAId, "AUXILIAR", "Aux Alfa", "aux@alfa.demo");
+        var auxBToken = SignJwt(MultiPostgresFixture.AuxBId, MultiPostgresFixture.ClinicBId, "AUXILIAR", "Aux Beta", "aux@beta.demo");
         var superAdminToken = SignJwt(MultiPostgresFixture.SuperAdminId, null, "SUPER_ADMIN", "Operador SaaS", "super@vital.demo");
 
         // 1. Configurar horario base de lunes en ambas clínicas por separado.
@@ -44,7 +47,7 @@ public sealed class MultiTenantIsolationIntegrationTests(MultiPostgresFixture fi
             client,
             HttpMethod.Put,
             $"/v1/schedules/specialists/{MultiPostgresFixture.SharedSpecialistId}",
-            adminAToken,
+            specialistAToken,
             new
             {
                 useClinicFallback = false,
@@ -78,7 +81,7 @@ public sealed class MultiTenantIsolationIntegrationTests(MultiPostgresFixture fi
                    client,
                    HttpMethod.Post,
                    "/v1/appointments",
-                   adminAToken,
+                   auxAToken,
                    new
                    {
                        patientId = MultiPostgresFixture.PatAId,
@@ -94,7 +97,7 @@ public sealed class MultiTenantIsolationIntegrationTests(MultiPostgresFixture fi
 
         using (var overlapReq = new HttpRequestMessage(HttpMethod.Post, "/v1/appointments"))
         {
-            overlapReq.Headers.Authorization = new AuthenticationHeaderValue("Bearer", adminAToken);
+            overlapReq.Headers.Authorization = new AuthenticationHeaderValue("Bearer", auxAToken);
             overlapReq.Content = JsonContent.Create(new
             {
                 patientId = MultiPostgresFixture.PatAId,
@@ -112,7 +115,7 @@ public sealed class MultiTenantIsolationIntegrationTests(MultiPostgresFixture fi
                    client,
                    HttpMethod.Post,
                    "/v1/appointments",
-                   adminBToken,
+                   auxBToken,
                    new
                    {
                        patientId = MultiPostgresFixture.PatBId,
