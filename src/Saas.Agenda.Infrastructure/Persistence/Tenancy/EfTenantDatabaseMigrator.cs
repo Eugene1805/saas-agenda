@@ -30,6 +30,10 @@ internal sealed class EfTenantDatabaseMigrator(
         "specialist_schedule_slots",
         "specialist_schedule_exceptions",
         "clinic_schedule_closures",
+        "consultation_rooms",
+        "consultation_room_assignments",
+        "operating_rooms",
+        "operating_room_reservations",
     };
 
     private readonly ConcurrentDictionary<Guid, string> _migratedConnections = new();
