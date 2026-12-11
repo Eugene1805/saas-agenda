@@ -14,6 +14,10 @@ public sealed class AgendaDbContext(DbContextOptions<AgendaDbContext> options)
     public DbSet<SpecialistScheduleSlot> SpecialistScheduleSlots => Set<SpecialistScheduleSlot>();
     public DbSet<SpecialistScheduleException> SpecialistScheduleExceptions => Set<SpecialistScheduleException>();
     public DbSet<ClinicScheduleClosure> ClinicScheduleClosures => Set<ClinicScheduleClosure>();
+    public DbSet<ConsultationRoom> ConsultationRooms => Set<ConsultationRoom>();
+    public DbSet<ConsultationRoomAssignment> ConsultationRoomAssignments => Set<ConsultationRoomAssignment>();
+    public DbSet<OperatingRoom> OperatingRooms => Set<OperatingRoom>();
+    public DbSet<OperatingRoomReservation> OperatingRoomReservations => Set<OperatingRoomReservation>();
     public DbSet<TenantMetadataRow> TenantMetadata => Set<TenantMetadataRow>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)

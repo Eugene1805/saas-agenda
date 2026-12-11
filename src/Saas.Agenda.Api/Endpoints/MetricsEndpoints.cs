@@ -44,6 +44,36 @@ internal static class MetricsEndpoints
             .Produces<ProblemDetails>(StatusCodes.Status403Forbidden)
             .Produces<ProblemDetails>(StatusCodes.Status503ServiceUnavailable);
 
+        group.MapGet("/clinic/operating-rooms", async (
+                ClaimsPrincipal user,
+                [FromQuery] string? fromDateGmt6,
+                [FromQuery] string? toDateGmt6,
+                GetClinicOperatingRoomMetricsUseCase useCase,
+                HttpContext httpContext,
+                CancellationToken cancellationToken) =>
+            {
+                if (!user.TryGetActorContext(out var actor))
+                {
+                    return Results.Unauthorized();
+                }
+
+                var result = await useCase.ExecuteAsync(
+                    actor,
+                    fromDateGmt6,
+                    toDateGmt6,
+                    cancellationToken);
+
+                return result.IsSuccess
+                    ? Results.Ok(result.Value)
+                    : ProblemDetailsMapper.ToProblem(result.Error, httpContext);
+            })
+            .WithName("GetClinicOperatingRoomMetrics")
+            .WithSummary("Consultar reporte BI de uso de quirófanos de la clínica (solo AdminClinica)")
+            .Produces<OperatingRoomUsageKpiEnvelopeDto>(StatusCodes.Status200OK)
+            .Produces<ProblemDetails>(StatusCodes.Status400BadRequest)
+            .Produces(StatusCodes.Status401Unauthorized)
+            .Produces<ProblemDetails>(StatusCodes.Status403Forbidden);
+
         group.MapGet("/platform/activity", async (
                 ClaimsPrincipal user,
                 [FromQuery] string? fromDateGmt6,

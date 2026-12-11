@@ -99,6 +99,7 @@ app.MapAgendaOpenApi();
 app.MapHealthEndpoints();
 app.MapAppointmentEndpoints();
 app.MapScheduleEndpoints();
+app.MapFacilityEndpoints();
 app.MapMetricsEndpoints();
 
 if (grpcMaterial is not null)

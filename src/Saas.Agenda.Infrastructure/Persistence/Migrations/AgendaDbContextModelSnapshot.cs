@@ -271,6 +271,324 @@ namespace Saas.Agenda.Infrastructure.Persistence.Migrations
                     b.ToTable("clinic_schedule_slots", "agenda");
                 });
 
+            modelBuilder.Entity("Saas.Agenda.Domain.Entities.ConsultationRoom", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<bool>("Active")
+                        .HasColumnType("boolean")
+                        .HasColumnName("active");
+
+                    b.Property<string>("Code")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("code");
+
+                    b.Property<DateTimeOffset>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at_utc");
+
+                    b.Property<Guid>("CreatedByAccountId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("created_by_account_id");
+
+                    b.Property<string>("CreatedByName")
+                        .IsRequired()
+                        .HasMaxLength(160)
+                        .HasColumnType("character varying(160)")
+                        .HasColumnName("created_by_name");
+
+                    b.Property<string>("Location")
+                        .HasMaxLength(160)
+                        .HasColumnType("character varying(160)")
+                        .HasColumnName("location");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)")
+                        .HasColumnName("name");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<DateTimeOffset>("UpdatedAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at_utc");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("TenantId", "Code")
+                        .IsUnique()
+                        .HasDatabaseName("uq_consultation_rooms_tenant_code");
+
+                    b.ToTable("consultation_rooms", "agenda");
+                });
+
+            modelBuilder.Entity("Saas.Agenda.Domain.Entities.ConsultationRoomAssignment", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<bool>("Active")
+                        .HasColumnType("boolean")
+                        .HasColumnName("active");
+
+                    b.Property<Guid>("ConsultationRoomId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("consultation_room_id");
+
+                    b.Property<DateTimeOffset>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at_utc");
+
+                    b.Property<Guid>("CreatedByAccountId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("created_by_account_id");
+
+                    b.Property<string>("CreatedByName")
+                        .IsRequired()
+                        .HasMaxLength(160)
+                        .HasColumnType("character varying(160)")
+                        .HasColumnName("created_by_name");
+
+                    b.Property<TimeOnly>("DailyEndTime")
+                        .HasColumnType("time without time zone")
+                        .HasColumnName("daily_end_time");
+
+                    b.Property<TimeOnly>("DailyStartTime")
+                        .HasColumnType("time without time zone")
+                        .HasColumnName("daily_start_time");
+
+                    b.Property<string>("DaysOfWeekCsv")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("days_of_week_csv");
+
+                    b.Property<DateOnly>("EndDate")
+                        .HasColumnType("date")
+                        .HasColumnName("end_date");
+
+                    b.Property<string>("Notes")
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)")
+                        .HasColumnName("notes");
+
+                    b.Property<Guid>("SpecialistId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("specialist_id");
+
+                    b.Property<string>("SpecialistName")
+                        .IsRequired()
+                        .HasMaxLength(160)
+                        .HasColumnType("character varying(160)")
+                        .HasColumnName("specialist_name");
+
+                    b.Property<DateOnly>("StartDate")
+                        .HasColumnType("date")
+                        .HasColumnName("start_date");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<DateTimeOffset>("UpdatedAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at_utc");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ConsultationRoomId");
+
+                    b.HasIndex("TenantId", "ConsultationRoomId", "StartDate")
+                        .HasDatabaseName("ix_room_assign_tenant_room_dates");
+
+                    b.HasIndex("TenantId", "SpecialistId", "StartDate")
+                        .HasDatabaseName("ix_room_assign_tenant_spec_dates");
+
+                    b.ToTable("consultation_room_assignments", "agenda", t =>
+                        {
+                            t.HasCheckConstraint("ck_room_assign_valid_dates", "end_date >= start_date");
+
+                            t.HasCheckConstraint("ck_room_assign_valid_times", "daily_end_time > daily_start_time");
+                        });
+                });
+
+            modelBuilder.Entity("Saas.Agenda.Domain.Entities.OperatingRoom", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<bool>("Active")
+                        .HasColumnType("boolean")
+                        .HasColumnName("active");
+
+                    b.Property<string>("Code")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("code");
+
+                    b.Property<DateTimeOffset>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at_utc");
+
+                    b.Property<Guid>("CreatedByAccountId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("created_by_account_id");
+
+                    b.Property<string>("CreatedByName")
+                        .IsRequired()
+                        .HasMaxLength(160)
+                        .HasColumnType("character varying(160)")
+                        .HasColumnName("created_by_name");
+
+                    b.Property<string>("EquipmentNotes")
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)")
+                        .HasColumnName("equipment_notes");
+
+                    b.Property<string>("Location")
+                        .HasMaxLength(160)
+                        .HasColumnType("character varying(160)")
+                        .HasColumnName("location");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)")
+                        .HasColumnName("name");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<DateTimeOffset>("UpdatedAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at_utc");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("TenantId", "Code")
+                        .IsUnique()
+                        .HasDatabaseName("uq_operating_rooms_tenant_code");
+
+                    b.ToTable("operating_rooms", "agenda");
+                });
+
+            modelBuilder.Entity("Saas.Agenda.Domain.Entities.OperatingRoomReservation", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at_utc");
+
+                    b.Property<DateTimeOffset?>("DecidedAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("decided_at_utc");
+
+                    b.Property<Guid?>("DecidedByAccountId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("decided_by_account_id");
+
+                    b.Property<string>("DecidedByName")
+                        .HasMaxLength(160)
+                        .HasColumnType("character varying(160)")
+                        .HasColumnName("decided_by_name");
+
+                    b.Property<string>("DecisionNote")
+                        .HasMaxLength(400)
+                        .HasColumnType("character varying(400)")
+                        .HasColumnName("decision_note");
+
+                    b.Property<int>("DurationMinutes")
+                        .HasColumnType("integer")
+                        .HasColumnName("duration_minutes");
+
+                    b.Property<Guid>("OperatingRoomId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("operating_room_id");
+
+                    b.Property<string>("Purpose")
+                        .IsRequired()
+                        .HasMaxLength(400)
+                        .HasColumnType("character varying(400)")
+                        .HasColumnName("purpose");
+
+                    b.Property<Guid>("RequestedByAccountId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("requested_by_account_id");
+
+                    b.Property<string>("RequestedByName")
+                        .IsRequired()
+                        .HasMaxLength(160)
+                        .HasColumnType("character varying(160)")
+                        .HasColumnName("requested_by_name");
+
+                    b.Property<string>("RequestedByRole")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("requested_by_role");
+
+                    b.Property<DateTimeOffset>("ReservedEndUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("reserved_end_utc");
+
+                    b.Property<DateTimeOffset>("ReservedStartUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("reserved_start_utc");
+
+                    b.Property<Guid>("SpecialistId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("specialist_id");
+
+                    b.Property<string>("SpecialistName")
+                        .IsRequired()
+                        .HasMaxLength(160)
+                        .HasColumnType("character varying(160)")
+                        .HasColumnName("specialist_name");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("status");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<DateTimeOffset>("UpdatedAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at_utc");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("OperatingRoomId");
+
+                    b.HasIndex("TenantId", "OperatingRoomId", "ReservedStartUtc")
+                        .HasDatabaseName("ix_or_reservations_tenant_room_start");
+
+                    b.HasIndex("TenantId", "SpecialistId", "ReservedStartUtc")
+                        .HasDatabaseName("ix_or_reservations_tenant_spec_start");
+
+                    b.ToTable("operating_room_reservations", "agenda", t =>
+                        {
+                            t.HasCheckConstraint("ck_or_res_valid_duration", "duration_minutes >= 15 AND duration_minutes <= 720 AND reserved_end_utc > reserved_start_utc");
+                        });
+                });
+
             modelBuilder.Entity("Saas.Agenda.Domain.Entities.SpecialistSchedule", b =>
                 {
                     b.Property<Guid>("Id")
@@ -448,6 +766,24 @@ namespace Saas.Agenda.Infrastructure.Persistence.Migrations
                     b.HasOne("Saas.Agenda.Domain.Entities.ClinicSchedule", null)
                         .WithMany("Slots")
                         .HasForeignKey("TenantId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Saas.Agenda.Domain.Entities.ConsultationRoomAssignment", b =>
+                {
+                    b.HasOne("Saas.Agenda.Domain.Entities.ConsultationRoom", null)
+                        .WithMany()
+                        .HasForeignKey("ConsultationRoomId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Saas.Agenda.Domain.Entities.OperatingRoomReservation", b =>
+                {
+                    b.HasOne("Saas.Agenda.Domain.Entities.OperatingRoom", null)
+                        .WithMany()
+                        .HasForeignKey("OperatingRoomId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
                 });

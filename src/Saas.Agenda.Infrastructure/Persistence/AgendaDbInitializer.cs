@@ -204,5 +204,154 @@ public sealed class AgendaDbInitializer(
             await dbContext.SaveChangesAsync(cancellationToken);
             dbContext.ChangeTracker.Clear();
         }
+
+        if (!await dbContext.ConsultationRooms.AnyAsync(cancellationToken))
+        {
+            var room1 = ConsultationRoom.Create(
+                Guid.Parse("70000000-0000-0000-0000-000000000001"),
+                NorteTenantId,
+                "CONS-101",
+                "Consultorio 1 - Cardiología",
+                "Planta Baja, Ala Norte",
+                AdminNorteAccountId,
+                "Lic. Mariana Paredes",
+                utcNow).Value;
+
+            var room2 = ConsultationRoom.Create(
+                Guid.Parse("70000000-0000-0000-0000-000000000002"),
+                NorteTenantId,
+                "CONS-102",
+                "Consultorio 2 - Medicina General",
+                "Planta Baja, Ala Norte",
+                AdminNorteAccountId,
+                "Lic. Mariana Paredes",
+                utcNow).Value;
+
+            await dbContext.ConsultationRooms.AddRangeAsync([room1, room2], cancellationToken);
+
+            var periodStart = Gmt6Clock.TodayGmt6(utcNow);
+            var periodEnd = periodStart.AddMonths(3);
+            var weekdays = new[]
+            {
+                ScheduleDayOfWeek.MONDAY,
+                ScheduleDayOfWeek.TUESDAY,
+                ScheduleDayOfWeek.WEDNESDAY,
+                ScheduleDayOfWeek.THURSDAY,
+                ScheduleDayOfWeek.FRIDAY,
+            };
+
+            var assignMorning = ConsultationRoomAssignment.Create(
+                Guid.Parse("71000000-0000-0000-0000-000000000001"),
+                NorteTenantId,
+                room1.Id,
+                MendozaNorteAccountId,
+                "Dra. Sofía Mendoza",
+                periodStart,
+                periodEnd,
+                new TimeOnly(7, 0),
+                new TimeOnly(14, 0),
+                weekdays,
+                "Turno matutino cardiología.",
+                AdminNorteAccountId,
+                "Lic. Mariana Paredes",
+                utcNow).Value;
+
+            var assignAfternoon = ConsultationRoomAssignment.Create(
+                Guid.Parse("71000000-0000-0000-0000-000000000002"),
+                NorteTenantId,
+                room1.Id,
+                SalazarNorteAccountId,
+                "Dr. Mateo Salazar",
+                periodStart,
+                periodEnd,
+                new TimeOnly(14, 0),
+                new TimeOnly(21, 0),
+                weekdays,
+                "Turno vespertino en el mismo consultorio.",
+                AdminNorteAccountId,
+                "Lic. Mariana Paredes",
+                utcNow).Value;
+
+            await dbContext.ConsultationRoomAssignments.AddRangeAsync([assignMorning, assignAfternoon], cancellationToken);
+            await dbContext.SaveChangesAsync(cancellationToken);
+            dbContext.ChangeTracker.Clear();
+        }
+
+        if (!await dbContext.OperatingRooms.AnyAsync(cancellationToken))
+        {
+            var or1 = OperatingRoom.Create(
+                Guid.Parse("72000000-0000-0000-0000-000000000001"),
+                NorteTenantId,
+                "QUIR-01",
+                "Quirófano Central 1",
+                "Nivel 2, Área Quirúrgica",
+                "Arco en C, monitor multiparámetros y máquina de anestesia.",
+                AdminNorteAccountId,
+                "Lic. Mariana Paredes",
+                utcNow).Value;
+
+            var or2 = OperatingRoom.Create(
+                Guid.Parse("72000000-0000-0000-0000-000000000002"),
+                NorteTenantId,
+                "QUIR-02",
+                "Quirófano Ambulatorio 2",
+                "Nivel 2, Cirugía Ambulatoria",
+                "Equipo de cirugía menor y recuperación inmediata.",
+                AdminNorteAccountId,
+                "Lic. Mariana Paredes",
+                utcNow).Value;
+
+            await dbContext.OperatingRooms.AddRangeAsync([or1, or2], cancellationToken);
+
+            var baseDate = Gmt6Clock.TodayGmt6(utcNow);
+            var res1 = OperatingRoomReservation.Request(
+                Guid.Parse("73000000-0000-0000-0000-000000000001"),
+                NorteTenantId,
+                or1.Id,
+                MendozaNorteAccountId,
+                "Dra. Sofía Mendoza",
+                MendozaNorteAccountId,
+                "Dra. Sofía Mendoza",
+                OrgRole.ESPECIALISTA,
+                Gmt6Clock.CombineGmt6ToUtc(baseDate.AddDays(-2), new TimeOnly(9, 0)),
+                180,
+                "Implante de marcapasos definitivo bicameral",
+                utcNow.AddDays(-3)).Value;
+            res1.Confirm(AdminNorteAccountId, "Lic. Mariana Paredes", "Quirófano y equipo confirmados.", utcNow.AddDays(-3));
+            res1.Complete(AdminNorteAccountId, "Lic. Mariana Paredes", "Procedimiento concluido sin incidentes.", utcNow.AddDays(-2));
+
+            var res2 = OperatingRoomReservation.Request(
+                Guid.Parse("73000000-0000-0000-0000-000000000002"),
+                NorteTenantId,
+                or1.Id,
+                MendozaNorteAccountId,
+                "Dra. Sofía Mendoza",
+                AuxRamirezNorteAccountId,
+                "Enf. Clara Ramírez",
+                OrgRole.AUXILIAR,
+                Gmt6Clock.CombineGmt6ToUtc(baseDate.AddDays(2), new TimeOnly(10, 0)),
+                120,
+                "Cateterismo diagnóstico programado",
+                utcNow).Value;
+            res2.Confirm(AdminNorteAccountId, "Lic. Mariana Paredes", "Disponibilidad confirmada en QUIR-01.", utcNow);
+
+            var res3 = OperatingRoomReservation.Request(
+                Guid.Parse("73000000-0000-0000-0000-000000000003"),
+                NorteTenantId,
+                or2.Id,
+                SalazarNorteAccountId,
+                "Dr. Mateo Salazar",
+                SalazarNorteAccountId,
+                "Dr. Mateo Salazar",
+                OrgRole.ESPECIALISTA,
+                Gmt6Clock.CombineGmt6ToUtc(baseDate.AddDays(3), new TimeOnly(11, 0)),
+                90,
+                "Retiro de lesión cutánea ambulatoria bajo anestesia local",
+                utcNow).Value;
+
+            await dbContext.OperatingRoomReservations.AddRangeAsync([res1, res2, res3], cancellationToken);
+            await dbContext.SaveChangesAsync(cancellationToken);
+            dbContext.ChangeTracker.Clear();
+        }
     }
 }

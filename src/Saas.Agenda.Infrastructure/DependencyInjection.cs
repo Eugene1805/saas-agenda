@@ -4,6 +4,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Saas.Agenda.Application.Ports;
 using Saas.Agenda.Application.UseCases.Appointments;
+using Saas.Agenda.Application.UseCases.Facilities;
 using Saas.Agenda.Application.UseCases.Metrics;
 using Saas.Agenda.Application.UseCases.Schedules;
 using Saas.Agenda.Infrastructure.AccessControl;
@@ -70,6 +71,7 @@ public static class DependencyInjection
         services.AddSingleton<IClockPort, SystemClockAdapter>();
         services.AddScoped<IAppointmentRepository, EfAppointmentRepository>();
         services.AddScoped<IScheduleRepository, EfScheduleRepository>();
+        services.AddScoped<IFacilityRepository, EfFacilityRepository>();
         if (InternalGrpcClient<TenantAccessService.TenantAccessServiceClient>.IsIntegrated(configuration, "Platform", isProduction))
         {
             InternalGrpcClient<TenantAccessService.TenantAccessServiceClient>.Register(services, configuration, "Platform");
@@ -136,6 +138,10 @@ public static class DependencyInjection
 
         services.AddScoped<GetClinicAgendaMetricsUseCase>();
         services.AddScoped<GetPlatformAgendaMetricsUseCase>();
+        services.AddScoped<GetClinicOperatingRoomMetricsUseCase>();
+        services.AddScoped<ManageConsultationRoomsUseCase>();
+        services.AddScoped<ManageOperatingRoomsUseCase>();
+        services.AddScoped<ManageOperatingRoomReservationsUseCase>();
 
         return services;
     }

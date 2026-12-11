@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.Diagnostics;
 using Microsoft.AspNetCore.Mvc;
 using Saas.Agenda.Application.Ports;
+using Saas.Agenda.Infrastructure.Persistence.Repositories;
 
 namespace Saas.Agenda.Api.Endpoints;
 
@@ -11,6 +12,22 @@ internal sealed class TenantDatabaseExceptionHandler : IExceptionHandler
         Exception exception,
         CancellationToken cancellationToken)
     {
+        if (exception is FacilityConflictException conflict)
+        {
+            var conflictProblem = new ProblemDetails
+            {
+                Status = StatusCodes.Status409Conflict,
+                Title = conflict.Code,
+                Detail = conflict.Message,
+                Instance = httpContext.Request.Path,
+            };
+            conflictProblem.Extensions["code"] = conflict.Code;
+
+            httpContext.Response.StatusCode = StatusCodes.Status409Conflict;
+            await httpContext.Response.WriteAsJsonAsync(conflictProblem, cancellationToken);
+            return true;
+        }
+
         if (exception is not TenantDatabaseUnavailableException unavailable)
         {
             return false;
